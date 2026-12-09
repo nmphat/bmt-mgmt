@@ -6,10 +6,29 @@ import PaymentView from '@/views/PaymentView.vue'
 import source from '@/views/PaymentView.vue?raw'
 import { useLangStore } from '@/stores/lang'
 
-const h = vi.hoisted(() => ({ banks: [] as any[] }))
-vi.mock('@/lib/supabase', () => ({
-  supabase: { rpc: vi.fn(async () => ({ data: h.banks, error: null })) },
+const h = vi.hoisted(() => ({
+  banks: [] as any[],
+  poll: { found: false } as any,
+  apps: { autofill: [] as any[], others: [] as any[], mobile: false },
 }))
+vi.mock('@/lib/supabase', () => ({
+  supabase: {
+    rpc: vi.fn(async (fn: string) =>
+      fn === 'check_qr_status' ? { data: h.poll, error: null } : { data: h.banks, error: null },
+    ),
+  },
+}))
+vi.mock('@/composables/useBankApps', async () => {
+  const { ref } = await import('vue')
+  return {
+    isMobileDevice: () => h.apps.mobile,
+    useBankApps: () => ({
+      autofill: ref(h.apps.autofill),
+      others: ref(h.apps.others),
+      loading: ref(false),
+    }),
+  }
+})
 vi.mock('vue-toastification', () => ({
   useToast: () => ({ error: vi.fn(), success: vi.fn() }),
 }))
@@ -36,6 +55,8 @@ async function mountPay(url: string) {
 afterEach(() => vi.unstubAllGlobals())
 beforeEach(() => {
   vi.clearAllMocks()
+  h.poll = { found: false }
+  h.apps = { autofill: [], others: [], mobile: false }
   h.banks = [
     {
       id: 'b1',
@@ -84,18 +105,113 @@ describe('PaymentView (I/O matrix)', () => {
       'fetch',
       vi.fn(() => new Promise((_, reject) => (fail = reject))),
     )
+    const share = vi.fn().mockRejectedValue(new Error('share boom'))
+    vi.stubGlobal('navigator', { share, canShare: () => false })
     const w = await mountPay('/pay?code=BMT123&amount=150000')
-    const share = w.get('[data-ds="Button"]')
-    expect(share.attributes('data-ds-size')).toBe('Large')
-    expect(share.attributes('data-ds-state')).toBe('Default')
-    await share.trigger('click')
-    expect(w.get('[data-ds="Button"]').attributes('data-ds-state')).toBe('Loading')
-    expect(w.get('[data-ds="Button"]').attributes('disabled')).toBeDefined()
+    const shareButton = w.get('[data-testid="share-qr"]')
+    expect(shareButton.attributes('data-ds-size')).toBe('Large')
+    expect(shareButton.attributes('data-ds-state')).toBe('Default')
+    await shareButton.trigger('click')
+    expect(w.get('[data-testid="share-qr"]').attributes('data-ds-state')).toBe('Loading')
+    expect(w.get('[data-testid="share-qr"]').attributes('disabled')).toBeDefined()
     fail(new Error('boom'))
     await flushPromises()
+    // the image is optional: it is logged, the link is still handed to the share sheet (without a file)
+    expect(log).toHaveBeenCalledWith(
+      'QR image unavailable, sharing the link only:',
+      expect.any(Error),
+    )
+    expect(share).toHaveBeenCalledWith(expect.not.objectContaining({ files: expect.anything() }))
     expect(log).toHaveBeenCalledWith('Share failed:', expect.any(Error))
-    expect(w.get('[data-ds="Button"]').attributes('data-ds-state')).toBe('Default')
+    expect(w.get('[data-testid="share-qr"]').attributes('data-ds-state')).toBe('Default')
     log.mockRestore()
+  })
+
+  it('amount comes from the DB (what is still owed), not from the edited link', async () => {
+    h.poll = {
+      found: true,
+      total: 150000,
+      paid: 50000,
+      remaining: 100000,
+      success: false,
+      details: [],
+    }
+    const w = await mountPay('/pay?code=BMT123&amount=999')
+    expect(norm(w.get('[data-ds="Amount Panel"]').text())).toContain(money(100000))
+    expect(w.get('[data-ds="QR Image"]').attributes('src')).toContain('amount=100000&')
+  })
+
+  it('falls back to the link amount when the code is unknown to the DB', async () => {
+    h.poll = { found: false }
+    const w = await mountPay('/pay?code=BMT123&amount=150000')
+    expect(w.get('[data-ds="QR Image"]').attributes('src')).toContain('amount=150000&')
+  })
+
+  it('shows the paid state and no QR once the DB says it is paid', async () => {
+    h.poll = { found: true, total: 150000, paid: 150000, remaining: 0, success: true, details: [] }
+    const w = await mountPay('/pay?code=BMT123&amount=150000')
+    expect(w.get('[data-testid="pay-success"]').text()).toContain(t('payment.paymentSuccess'))
+    expect(w.find('[data-ds="QR Image"]').exists()).toBe(false)
+    expect(w.find('[data-testid="save-qr"]').exists()).toBe(false)
+  })
+
+  it('manual transfer info: bank, account number (copyable) and holder', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const w = await mountPay('/pay?code=BMT123&amount=150000')
+    const info = w.get('[data-testid="pay-bank-info"]')
+    expect(info.text()).toContain('TPB')
+    expect(info.text()).toContain('10003392871')
+    expect(info.text()).toContain('CLB')
+    await w.get('[data-testid="copy-account"]').trigger('click')
+    await flushPromises()
+    expect(writeText).toHaveBeenCalledWith('10003392871')
+  })
+
+  describe('open banking app', () => {
+    const app = (appId: string, name: string) => ({
+      appId,
+      appName: name,
+      bankName: name,
+      appLogo: `https://x/${appId}.png`,
+    })
+
+    it('desktop: no app grid', async () => {
+      h.apps = { autofill: [app('mb', 'MB Bank')], others: [], mobile: false }
+      const w = await mountPay('/pay?code=BMT123&amount=150000')
+      expect(w.find('[data-testid="pay-bank-apps"]').exists()).toBe(false)
+    })
+
+    it('mobile: autofill apps link to dl.vietqr.io with account, DB amount, note and a return url', async () => {
+      h.poll = {
+        found: true,
+        total: 150000,
+        paid: 50000,
+        remaining: 100000,
+        success: false,
+        details: [],
+      }
+      h.apps = { autofill: [app('mb', 'MB Bank')], others: [app('vcb', 'VCB')], mobile: true }
+      const w = await mountPay('/pay?code=BMT123&amount=150000')
+      const href = w.get('[data-testid="bank-app-autofill"]').attributes('href')!
+      const q = new URL(href)
+      expect(q.origin + q.pathname).toBe('https://dl.vietqr.io/pay')
+      expect(q.searchParams.get('app')).toBe('mb')
+      expect(q.searchParams.get('ba')).toBe('10003392871@tpb')
+      expect(q.searchParams.get('am')).toBe('100000')
+      expect(q.searchParams.get('tn')).toBe('BMT123')
+      expect(q.searchParams.get('url')).toContain('/pay?code=BMT123&amount=150000')
+    })
+
+    it('mobile: other banks are folded; opening one only opens the app', async () => {
+      h.apps = { autofill: [app('mb', 'MB Bank')], others: [app('vcb', 'VCB')], mobile: true }
+      const w = await mountPay('/pay?code=BMT123&amount=150000')
+      expect(w.find('[data-testid="bank-app-other"]').exists()).toBe(false)
+      await w.get('[data-testid="bank-apps-more"]').trigger('click')
+      expect(w.get('[data-testid="bank-app-other"]').attributes('href')).toBe(
+        'https://dl.vietqr.io/pay?app=vcb',
+      )
+    })
   })
 
   it('no bank configured: clear message, no QR (no made-up account)', async () => {

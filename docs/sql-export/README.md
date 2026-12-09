@@ -26,6 +26,7 @@ This folder contains SQL files generated from your current Supabase database (`p
 - This bundle recreates only `public` schema objects (no seed data).
 - `auth.users` data is not included. Your friend needs to create users separately.
 - Edge Functions are not included in SQL. Deploy them separately (`sepay-webhook` is the standard provider; `casso-webhook` is legacy only).
+  - `sepay-webhook` source: `edge-functions/sepay-webhook/` (`index.ts` + `logic.ts`, deploy both files).
 - Current schema expects:
   - enum `payment_status` for `session_costs_snapshot.status`
   - column `sessions.deleted_at` for soft-delete flow

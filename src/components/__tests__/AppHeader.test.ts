@@ -35,10 +35,12 @@ async function mountHeader(who: Who) {
   }
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: ['/', '/sessions', '/members', '/member/:id', '/settings'].map((path) => ({
-      path,
-      component: { template: '<div />' },
-    })),
+    routes: ['/', '/sessions', '/members', '/member/:id', '/settings', '/unmatched-payments'].map(
+      (path) => ({
+        path,
+        component: { template: '<div />' },
+      }),
+    ),
   })
   router.push('/')
   await router.isReady()
@@ -130,6 +132,22 @@ describe('AppHeader (I/O matrix)', () => {
     expect(chip.text()).toBe(t('debt.clean'))
   })
 
+  it('user menu (admin): shows how many transfers wait in the unmatched list', async () => {
+    h.result = { data: 3, error: null }
+    const { w } = await mountHeader('admin')
+    await flushPromises()
+    expect(h.calls.map((c) => c.fn)).toContain('count_unmatched_payments')
+    await w.get('[data-ds="User Menu Trigger"]').trigger('click')
+    const item = w.findAll('[role="menuitem"]').find((i) => i.text().includes(t('unmatched.menu')))!
+    expect(item.text()).toContain('3')
+  })
+
+  it('user menu (member): never asks for the unmatched count', async () => {
+    h.result = { data: [], error: null }
+    await mountHeader('member')
+    expect(h.calls.map((c) => c.fn)).not.toContain('count_unmatched_payments')
+  })
+
   // Row: User menu
   it('user menu (admin): trigger opens the menu with name, email, profile and settings; logout signs out', async () => {
     h.result = { data: [], error: null }
@@ -153,11 +171,13 @@ describe('AppHeader (I/O matrix)', () => {
     ).toEqual([
       ['Menu Item', 'Default', t('auth.profile')],
       ['Menu Item', 'Default', t('auth.admin_settings')],
+      ['Menu Item', 'Default', t('unmatched.menu')],
       ['Menu Item', 'Danger', t('auth.logout')],
     ])
     expect(items[0]!.attributes('href')).toBe('/member/m1')
     expect(items[1]!.attributes('href')).toBe('/settings')
-    await items[2]!.trigger('click')
+    expect(items[2]!.attributes('href')).toBe('/unmatched-payments')
+    await items[3]!.trigger('click')
     await flushPromises()
     expect(signOut).toHaveBeenCalledTimes(1)
     expect(push).toHaveBeenCalledWith('/')

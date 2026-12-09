@@ -81,6 +81,26 @@ afterEach(() => {
 })
 
 describe('PaymentQRModal (I/O matrix)', () => {
+  // Home renders `<PaymentQRModal v-if="showPaymentModal" :show="showPaymentModal">`: the modal is created already open,
+  // so the `show` watcher never fires. It must still load the bank account and draw the QR (prod bug: `<img src="">`).
+  it('created already open: loads the bank config and shows the QR image', async () => {
+    setActivePinia(createPinia())
+    const w = mount(PaymentQRModal, { props: { show: true, snapshot, memberName: 'An' } })
+    await flushPromises()
+    const src = w.get('[data-ds="QR Image"] img').attributes('src')
+    expect(src).toContain('img.vietqr.io/image/')
+    expect(src).toContain('TPB-123-compact2')
+    expect(src).toContain('amount=54000')
+  })
+
+  it('created already open: starts polling the payment status', async () => {
+    setActivePinia(createPinia())
+    mount(PaymentQRModal, { props: { show: true, snapshot, memberName: 'An' } })
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(h.polls[0]).toEqual({ p_snapshot_ids: ['snap1'], p_payment_code: null })
+  })
+
   it('hidden: nothing rendered', () => {
     setActivePinia(createPinia())
     const w = mount(PaymentQRModal, { props: { show: false, snapshot, memberName: 'An' } })
@@ -96,7 +116,7 @@ describe('PaymentQRModal (I/O matrix)', () => {
     expect(w.get('[data-ds="Payment QR Body"]').attributes('data-ds-state')).toBe('Pending')
     expect(norm(panel.text())).toContain(money(54000))
     expect(w.get('[data-ds="QR Image"] img').attributes('src')).toBe(
-      'https://img.vietqr.io/image/TPB-123-compact2.png?amount=54000&addInfo=CL8F3A21%20An',
+      'https://img.vietqr.io/image/TPB-123-compact2.svg?amount=54000&addInfo=CL8F3A21%20An',
     )
     const card = w.get('[data-ds="Transfer Code Card"]')
     expect(card.attributes('data-ds-style')).toBe('Modal')

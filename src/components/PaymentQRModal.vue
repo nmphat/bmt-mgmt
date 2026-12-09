@@ -4,6 +4,7 @@ import { Copy, Check } from 'lucide-vue-next'
 import type { CostSnapshot, GroupPaymentData } from '@/types'
 import { useLangStore } from '@/stores/lang'
 import { useBankConfigStore } from '@/stores/bankConfig'
+import { vietQrImageUrl } from '@/utils/vietqr'
 import { supabase } from '@/lib/supabase'
 import { useToast } from 'vue-toastification'
 import { useModalA11y } from '@/composables/useModalA11y'
@@ -49,11 +50,9 @@ const paymentInfo = computed(() => {
 
 const qrUrl = computed(() => {
   if (!props.snapshot && !props.groupData) return ''
-  const amount = remainingAmount.value
-  const addInfo = encodeURIComponent(paymentInfo.value)
   const bankConfig = bankConfigStore.activeBank
   if (!bankConfig) return ''
-  return `https://img.vietqr.io/image/${bankConfig.bank_id}-${bankConfig.account_number}-${bankConfig.template}.png?amount=${amount}&addInfo=${addInfo}`
+  return vietQrImageUrl(bankConfig, remainingAmount.value, paymentInfo.value)
 })
 
 async function copyPaymentCode() {
@@ -197,7 +196,8 @@ async function ensureBankConfig() {
   }
 }
 
-// Watch for modal show/hide to start/stop polling
+// Watch for modal show/hide to start/stop polling. `immediate`: Home creates the modal already open (v-if + :show), so
+// without it the bank account was never loaded (QR `<img src="">`) and polling never started.
 watch(
   () => props.show,
   async (newShow) => {
@@ -212,6 +212,7 @@ watch(
       }
     }
   },
+  { immediate: true },
 )
 
 // Cleanup on unmount

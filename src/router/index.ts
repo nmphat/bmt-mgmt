@@ -42,6 +42,12 @@ const router = createRouter({
       meta: { requiresAuth: true, requiresAdmin: true },
     },
     {
+      path: '/unmatched-payments',
+      name: 'unmatched-payments',
+      component: () => import('../views/UnmatchedPaymentsView.vue'),
+      meta: { requiresAuth: true, requiresAdmin: true },
+    },
+    {
       path: '/members',
       name: 'members',
       component: () => import('../views/MemberView.vue'),

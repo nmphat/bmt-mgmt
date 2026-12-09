@@ -3,13 +3,15 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useLangStore } from '@/stores/lang'
 import { useRouter } from 'vue-router'
-import { LogOut, Menu, Settings, User, Wallet } from 'lucide-vue-next'
+import { Inbox, LogOut, Menu, Settings, User, Wallet } from 'lucide-vue-next'
 import { supabase } from '@/lib/supabase'
+import { useUnmatchedPaymentsStore } from '@/stores/unmatchedPayments'
 import Avatar from '@/components/ui/Avatar.vue'
 
 const authStore = useAuthStore()
 const langStore = useLangStore()
 const router = useRouter()
+const unmatchedStore = useUnmatchedPaymentsStore()
 
 const myDebt = ref(0)
 const loadingDebt = ref(false)
@@ -132,6 +134,17 @@ watch(
       myDebt.value = 0
       loadingDebt.value = false
     }
+  },
+  { immediate: true },
+)
+
+// Admin only: how many bank transfers still wait for a human decision (badge in the user menu).
+watch(
+  () => authStore.isAdmin,
+  (isAdmin) => {
+    if (isAdmin)
+      unmatchedStore.fetchCount().catch((e) => console.warn('Could not count unmatched:', e))
+    else unmatchedStore.count = 0
   },
   { immediate: true },
 )
@@ -316,6 +329,25 @@ watch(
               >
                 <Settings class="size-4" aria-hidden="true" />
                 {{ t('auth.admin_settings') }}
+              </router-link>
+
+              <router-link
+                v-if="authStore.isAdmin"
+                to="/unmatched-payments"
+                data-ds="Menu Item"
+                data-ds-tone="Default"
+                class="flex h-11 w-full items-center gap-2 px-4 py-2 text-sm text-fg-secondary transition-colors duration-150 hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-line-focus"
+                role="menuitem"
+                @click="userMenuOpen = false"
+              >
+                <Inbox class="size-4" aria-hidden="true" />
+                {{ t('unmatched.menu') }}
+                <span
+                  v-if="unmatchedStore.count > 0"
+                  class="ml-auto rounded-full bg-status-warning px-2 text-xs font-bold text-status-warning-strong"
+                >
+                  {{ unmatchedStore.count }}
+                </span>
               </router-link>
 
               <button

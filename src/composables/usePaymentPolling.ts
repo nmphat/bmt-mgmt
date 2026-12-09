@@ -11,6 +11,7 @@ export interface PollResult {
   found: boolean
   total: number
   paid: number
+  remaining?: number // real outstanding debt (can differ from total - paid if the price changed)
   success: boolean
   details: PaymentMemberDetail[]
 }
@@ -24,6 +25,7 @@ export function usePaymentPolling(codeSource: MaybeRefOrGetter<string>, interval
     details: [],
   })
   const isPolling = ref(false)
+  const loaded = ref(false) // true once the first check has finished (ok or error)
   const error = ref<string | null>(null)
 
   let timer: ReturnType<typeof setInterval> | null = null
@@ -49,6 +51,8 @@ export function usePaymentPolling(codeSource: MaybeRefOrGetter<string>, interval
     } catch (e: any) {
       console.error('Polling error:', e)
       error.value = e.message
+    } finally {
+      loaded.value = true
     }
   }
 
@@ -74,6 +78,7 @@ export function usePaymentPolling(codeSource: MaybeRefOrGetter<string>, interval
   return {
     data,
     isPolling,
+    loaded,
     error,
     startPolling,
     stopPolling,

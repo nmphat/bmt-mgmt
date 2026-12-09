@@ -8,3 +8,4 @@ CREATE INDEX idx_intervals_session ON public.session_intervals USING btree (sess
 CREATE INDEX idx_registrations_session ON public.session_registrations USING btree (session_id);
 CREATE INDEX idx_presence_interval_member ON public.interval_presence USING btree (interval_id, member_id);
 CREATE INDEX IF NOT EXISTS idx_court_bookings_session ON public.session_court_bookings (session_id);
+CREATE INDEX IF NOT EXISTS unmatched_payments_status_created_idx ON public.unmatched_payments (status, created_at DESC);

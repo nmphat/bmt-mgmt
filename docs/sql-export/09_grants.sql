@@ -168,3 +168,15 @@ GRANT  EXECUTE ON FUNCTION public.get_app_settings() TO anon, authenticated;
 
 REVOKE EXECUTE ON FUNCTION public.list_sessions(text,text[],uuid[],date,date,text,integer,integer,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.list_sessions(text,text[],uuid[],date,date,text,integer,integer,text) TO anon, authenticated;
+
+REVOKE ALL ON public.unmatched_payments FROM anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.count_unmatched_payments() FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.list_unmatched_payments(text) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.list_unmatched_candidates(uuid) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.assign_unmatched_payment(uuid,uuid) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.dismiss_unmatched_payment(uuid) FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION public.count_unmatched_payments() TO authenticated;
+GRANT  EXECUTE ON FUNCTION public.list_unmatched_payments(text) TO authenticated;
+GRANT  EXECUTE ON FUNCTION public.list_unmatched_candidates(uuid) TO authenticated;
+GRANT  EXECUTE ON FUNCTION public.assign_unmatched_payment(uuid,uuid) TO authenticated;
+GRANT  EXECUTE ON FUNCTION public.dismiss_unmatched_payment(uuid) TO authenticated;
