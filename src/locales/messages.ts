@@ -299,7 +299,6 @@ export const messages = {
       dismissed: 'Đã bỏ qua giao dịch',
     },
     payment: {
-      qrTitle: 'Thanh toán QR',
       manualTitle: 'Tiền mặt',
       amount: 'Số tiền',
       note: 'Ghi chú',
@@ -339,10 +338,6 @@ export const messages = {
       amountExceedsDebt: 'Số tiền vượt quá số còn nợ ({max})',
       noBankConfigured:
         'Chưa cấu hình tài khoản ngân hàng nhận tiền. Admin vào Cài đặt để thêm tài khoản.',
-      invalidLinkTitle: 'Liên kết thanh toán không hợp lệ',
-      invalidLinkBody:
-        'Thiếu hoặc sai mã thanh toán / số tiền. Hãy mở lại liên kết từ trang Công nợ.',
-      venue: 'Sân cầu lông',
       batchSelectedCount: 'Đã chọn {count} buổi',
       batchAmountCollected: 'Tổng tiền đã thu',
       confirmBatchPayment: 'Xác nhận thu tiền mặt cho các buổi đã chọn',
@@ -351,8 +346,6 @@ export const messages = {
       createGroupQR: 'Tạo QR Nhóm',
       qrStatusNote: 'Tự động cập nhật khi nhận tiền.',
       qrSuccess: 'Đã nhận thanh toán. Bạn có thể đóng cửa sổ này.',
-      waitingTransfer: 'Đang chờ chuyển khoản...',
-      totalAmount: 'Tổng số tiền',
       cashReviewTitle: 'Kiểm tra lại tiền mặt',
       reviewMember: 'Thành viên',
       reviewAmount: 'Số tiền',
@@ -360,8 +353,6 @@ export const messages = {
       reviewNote: 'Ghi chú',
       backToEdit: 'Quay lại sửa',
       confirmCash: 'Xác nhận tiền mặt',
-      step3: 'Chờ khoảng 5 giây để hệ thống tự động xác nhận.',
-      share: 'Chia sẻ QR',
       saveQr: 'Lưu ảnh QR',
       saveQrFailed: 'Không lưu được ảnh QR. Hãy chụp màn hình hoặc dùng nút Chia sẻ.',
       openBankApp: 'Mở app ngân hàng để trả',
@@ -373,8 +364,6 @@ export const messages = {
       bank: 'Ngân hàng',
       accountNumber: 'Số tài khoản',
       accountName: 'Chủ tài khoản',
-      shareTitle: 'Thanh toán cầu lông',
-      shareText: 'Số tiền: {amount}\nNội dung: {code}',
     },
     debt: {
       title: 'Công Nợ',
@@ -793,7 +782,6 @@ export const messages = {
       dismissed: 'Transfer dismissed',
     },
     payment: {
-      qrTitle: 'QR Payment',
       manualTitle: 'Manual Cash Payment',
       amount: 'Amount',
       note: 'Note',
@@ -834,10 +822,6 @@ export const messages = {
       amountExceedsDebt: 'Amount is more than what is still owed ({max})',
       noBankConfigured:
         'No receiving bank account is configured. An admin can add one in Settings.',
-      invalidLinkTitle: 'Invalid payment link',
-      invalidLinkBody:
-        'The payment code or amount is missing or wrong. Open the link again from the Debt page.',
-      venue: 'Badminton court',
       batchSelectedCount: '{count} sessions selected',
       batchAmountCollected: 'Total cash collected',
       confirmBatchPayment: 'Confirm cash collection for selected sessions',
@@ -846,8 +830,6 @@ export const messages = {
       createGroupQR: 'Create Group QR',
       qrStatusNote: 'Status updates automatically once payment is received.',
       qrSuccess: 'Payment received. You can close this sheet.',
-      waitingTransfer: 'Waiting for transfer...',
-      totalAmount: 'Total amount',
       cashReviewTitle: 'Review cash payment',
       reviewMember: 'Member',
       reviewAmount: 'Amount',
@@ -855,8 +837,6 @@ export const messages = {
       reviewNote: 'Note',
       backToEdit: 'Back to edit',
       confirmCash: 'Confirm cash',
-      step3: 'Wait about 5 seconds for automatic confirmation.',
-      share: 'Share QR',
       saveQr: 'Save QR image',
       saveQrFailed: 'Could not save the QR image. Take a screenshot or use the Share button.',
       openBankApp: 'Open your bank app to pay',
@@ -868,8 +848,6 @@ export const messages = {
       bank: 'Bank',
       accountNumber: 'Account number',
       accountName: 'Account holder',
-      shareTitle: 'Badminton payment',
-      shareText: 'Amount: {amount}\nContent: {code}',
     },
     debt: {
       title: 'Member Debts',

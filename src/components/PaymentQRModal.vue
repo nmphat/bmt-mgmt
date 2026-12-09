@@ -1,16 +1,19 @@
 <script setup lang="ts">
-import { computed, ref, watch, onUnmounted } from 'vue'
-import { Copy, Check } from 'lucide-vue-next'
+import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
+import { Copy, Check, Download, ChevronDown } from 'lucide-vue-next'
 import type { CostSnapshot, GroupPaymentData } from '@/types'
 import { useLangStore } from '@/stores/lang'
 import { useBankConfigStore } from '@/stores/bankConfig'
-import { vietQrImageUrl } from '@/utils/vietqr'
+import { qrPngBlob, vietQrImageUrl } from '@/utils/vietqr'
+import { useBankApps, isMobileDevice } from '@/composables/useBankApps'
+import { buildBankDeeplink, type BankApp } from '@/utils/bankDeeplink'
 import { supabase } from '@/lib/supabase'
 import { useToast } from 'vue-toastification'
 import { useModalA11y } from '@/composables/useModalA11y'
 import ModalPanel from '@/components/ui/ModalPanel.vue'
 import ModalHeader from '@/components/ui/ModalHeader.vue'
 import ModalFooter from '@/components/ui/ModalFooter.vue'
+import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Alert from '@/components/ui/Alert.vue'
 
@@ -72,6 +75,86 @@ async function copyPaymentCode() {
     console.error('Error copying payment code:', error)
     toast.error(t.value('payment.copyFailed'))
   }
+}
+
+const copiedAccount = ref(false)
+async function copyAccountNumber() {
+  const bank = bankConfigStore.activeBank
+  if (!bank) return
+  if (!navigator.clipboard?.writeText) {
+    toast.error(t.value('payment.copyFailed'))
+    return
+  }
+  try {
+    await navigator.clipboard.writeText(bank.account_number)
+    copiedAccount.value = true
+    setTimeout(() => {
+      copiedAccount.value = false
+    }, 2000)
+  } catch (error) {
+    console.error('Error copying account number:', error)
+    toast.error(t.value('payment.copyFailed'))
+  }
+}
+
+// Save the QR as an image: the share sheet gets the file only (so "Save image" and the banking apps see a picture),
+// else a plain download.
+const isSaving = ref(false)
+async function saveQr() {
+  if (isSaving.value || !qrUrl.value) return
+  isSaving.value = true
+  try {
+    const blob = await qrPngBlob(qrUrl.value)
+    const file = new File([blob], `badminton_qr_${paymentCode.value}.png`, { type: 'image/png' })
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file] })
+    } else {
+      const a = document.createElement('a')
+      a.href = URL.createObjectURL(blob)
+      a.download = file.name
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+    }
+  } catch (error) {
+    if ((error as Error).name !== 'AbortError') {
+      console.error('Error saving QR image:', error)
+      toast.error(t.value('payment.saveQrFailed'))
+    }
+  } finally {
+    isSaving.value = false
+  }
+}
+
+// Open the payer's banking app (mobile). Only some apps prefill the transfer (see utils/bankDeeplink); the others just
+// open, so the transfer content is copied first. The <a> navigation stays inside the tap: the copy is not awaited.
+const isMobile = isMobileDevice()
+const { autofill, others } = useBankApps()
+const showMoreApps = ref(false)
+const showApps = computed(
+  () =>
+    isMobile &&
+    !!bankConfigStore.activeBank &&
+    remainingAmount.value > 0 &&
+    (autofill.value.length > 0 || others.value.length > 0),
+)
+// Only the code goes into the deeplink note (bank apps accept plain text); the QR still carries "code + name".
+const paymentCode = computed(() =>
+  props.groupData ? props.groupData.group_code : (props.snapshot?.payment_code ?? ''),
+)
+function deeplinkFor(app: BankApp) {
+  const bank = bankConfigStore.activeBank
+  if (!bank) return '#'
+  return buildBankDeeplink(app.appId, {
+    accountNumber: bank.account_number,
+    bankCode: bank.bank_id,
+    accountName: bank.account_name,
+    amount: remainingAmount.value,
+    note: paymentCode.value,
+    returnUrl: window.location.href, // after paying the bank app brings the user back to this page
+  })
+}
+function onAppClick() {
+  void copyPaymentCode()
 }
 
 const formatCurrency = (value: number) => {
@@ -158,14 +241,22 @@ function startPolling() {
   if (pollTimer.value) return
   if (props.isPaid || isPaymentComplete.value) return
 
-  pollTimer.value = window.setInterval(async () => {
-    const isPaid = await checkPaymentStatus()
-    if (isPaid) {
-      isPaymentComplete.value = true
-      stopPolling()
-      emit('payment-complete')
-    }
-  }, 5000) // Poll every 5 seconds
+  pollTimer.value = window.setInterval(pollOnce, 5000) // Poll every 5 seconds
+}
+
+async function pollOnce() {
+  if (!props.show || props.isPaid || isPaymentComplete.value) return
+  const isPaid = await checkPaymentStatus()
+  if (isPaid) {
+    isPaymentComplete.value = true
+    stopPolling()
+    emit('payment-complete')
+  }
+}
+
+// Back from the banking app the page is visible again: ask right away instead of waiting for the next tick.
+function onVisible() {
+  if (document.visibilityState === 'visible') void pollOnce()
 }
 
 function stopPolling() {
@@ -215,9 +306,12 @@ watch(
   { immediate: true },
 )
 
+onMounted(() => document.addEventListener('visibilitychange', onVisible))
+
 // Cleanup on unmount
 onUnmounted(() => {
   stopPolling()
+  document.removeEventListener('visibilitychange', onVisible)
 })
 </script>
 
@@ -368,6 +462,116 @@ onUnmounted(() => {
                   {{ t('payment.keepCodeNote') }}
                 </template>
               </p>
+            </div>
+
+            <!-- Open the banking app (mobile) -->
+            <div v-if="showApps" data-testid="pay-bank-apps" class="flex w-full flex-col gap-3">
+              <p class="text-center text-xs font-bold uppercase tracking-widest text-fg-disabled">
+                {{ t('payment.openBankApp') }}
+              </p>
+              <div class="grid grid-cols-3 gap-2">
+                <a
+                  v-for="app in autofill"
+                  :key="app.appId"
+                  :href="deeplinkFor(app)"
+                  data-testid="bank-app-autofill"
+                  class="relative flex flex-col items-center gap-1 rounded-xl border-2 border-line-brand-muted bg-surface-brand-subtle p-2 pt-4 transition active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-focus"
+                  @click="onAppClick"
+                >
+                  <Badge size="Small" tone="Brand" class="absolute -top-2">
+                    {{ t('payment.autofillBadge') }}
+                  </Badge>
+                  <img :src="app.appLogo" :alt="app.appName" class="size-10 object-contain" />
+                  <span class="text-center text-[11px] font-bold leading-tight text-fg-primary">
+                    {{ app.appName }}
+                  </span>
+                </a>
+              </div>
+              <button
+                v-if="others.length"
+                type="button"
+                data-testid="bank-apps-more"
+                class="flex items-center justify-center gap-1 rounded-control text-sm font-bold text-fg-muted transition-colors hover:text-fg-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-focus"
+                :aria-expanded="showMoreApps"
+                @click="showMoreApps = !showMoreApps"
+              >
+                {{ t('payment.moreBanks') }}
+                <ChevronDown
+                  aria-hidden="true"
+                  class="size-4 transition-transform"
+                  :class="{ 'rotate-180': showMoreApps }"
+                />
+              </button>
+              <template v-if="showMoreApps">
+                <div class="grid grid-cols-4 gap-2">
+                  <a
+                    v-for="app in others"
+                    :key="app.appId"
+                    :href="deeplinkFor(app)"
+                    data-testid="bank-app-other"
+                    class="flex flex-col items-center gap-1 rounded-xl border border-line-divider bg-surface-card p-2 transition active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-focus"
+                    @click="onAppClick"
+                  >
+                    <img :src="app.appLogo" :alt="app.appName" class="size-8 object-contain" />
+                    <span class="text-center text-[10px] leading-tight text-fg-secondary">
+                      {{ app.appName }}
+                    </span>
+                  </a>
+                </div>
+                <p class="text-center text-xs text-fg-muted">{{ t('payment.otherAppHint') }}</p>
+              </template>
+            </div>
+
+            <Button
+              v-if="qrUrl"
+              size="Default"
+              variant="Outline Brand"
+              data-testid="save-qr"
+              class="w-full"
+              :leading-icon="Download"
+              :loading="isSaving"
+              :disabled="isSaving"
+              @click="saveQr"
+            >
+              {{ t('payment.saveQr') }}
+            </Button>
+
+            <!-- Manual transfer -->
+            <div
+              v-if="bankConfigStore.activeBank"
+              data-testid="pay-bank-info"
+              class="w-full divide-y divide-line-subtle rounded-xl border border-line-divider text-left"
+            >
+              <p
+                class="px-4 py-2 text-center text-xs font-bold uppercase tracking-widest text-fg-disabled"
+              >
+                {{ t('payment.bankInfo') }}
+              </p>
+              <div class="flex items-center justify-between gap-3 px-4 py-3">
+                <span class="text-sm text-fg-muted">{{ t('payment.bank') }}</span>
+                <span class="font-bold text-fg-primary">{{
+                  bankConfigStore.activeBank.bank_id
+                }}</span>
+              </div>
+              <button
+                type="button"
+                data-testid="copy-account"
+                class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-line-focus"
+                @click="copyAccountNumber"
+              >
+                <span class="text-sm text-fg-muted">{{ t('payment.accountNumber') }}</span>
+                <span class="flex items-center gap-2 font-mono font-bold text-fg-primary">
+                  {{ bankConfigStore.activeBank.account_number }}
+                  <Check v-if="copiedAccount" aria-hidden="true" class="size-4 text-fg-success" />
+                  <Copy v-else aria-hidden="true" class="size-4 text-fg-brand" />
+                </span>
+              </button>
+              <div class="flex items-center justify-between gap-3 px-4 py-3">
+                <span class="text-sm text-fg-muted">{{ t('payment.accountName') }}</span>
+                <span class="text-right font-bold text-fg-primary">
+                  {{ bankConfigStore.activeBank.account_name }}
+                </span>
+              </div>
             </div>
 
             <!-- Group Members Breakdown -->

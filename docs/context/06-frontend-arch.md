@@ -37,7 +37,6 @@ src/
 │   ├── SessionDetailView.vue   # /session/:id — Chi tiết buổi, điểm danh, payment
 │   ├── MemberView.vue          # /members — Danh sách thành viên
 │   ├── MemberDetailView.vue    # /member/:id — Lịch sử nợ của 1 member
-│   ├── PaymentView.vue         # /pay — Trang QR public (không cần login)
 │   ├── LoginView.vue           # /login — Login form
 │   └── ProfileView.vue         # /profile — Profile + bank config management
 │
@@ -53,7 +52,6 @@ src/
 │   └── SessionExtraCharges.vue  # Component quản lý phụ phí trong session
 │
 ├── composables/
-│   ├── usePaymentPolling.ts   # Polling logic cho QR status
 │   ├── useBankConfig.ts       # Bank config từ DB + fallback
 │   └── useShuttleTypes.ts     # Shuttle type catalogue (shared state)
 │
@@ -133,15 +131,14 @@ Bottom Nav tabs (current):
 
 | Route Name       | Path              | Auth req | Admin only | Ai xem được gì                                                                               |
 | ---------------- | ----------------- | -------- | ---------- | -------------------------------------------------------------------------------------------- |
-| `home`           | `/`               | ❌        | ❌          | Tất cả - nhưng nội dung khác nhau (admin thấy full, member thấy giới hạn)                    |
-| `dashboard`      | `/sessions`       | ✅        | ✅          | Admin only — toàn bộ sessions                                                                |
-| `create-session` | `/create-session` | ✅        | ✅          | Admin only                                                                                   |
-| `session-detail` | `/session/:id`    | ❌        | ❌          | **Admin:** tất cả status. **Member/non-login:** chỉ sessions đã finalized (status != 'open') |
-| `members`        | `/members`        | ❌        | ❌          | Tất cả — admin thấy thêm action buttons                                                      |
-| `member-detail`  | `/member/:id`     | ❌        | ❌          | Tất cả — member tự xem của mình                                                              |
-| `payment`        | `/pay`            | ❌        | ❌          | **Public** — bất kỳ ai có link                                                               |
-| `profile`        | `/profile`        | ❌        | ❌          | Public route; UI phân nhánh theo trạng thái đăng nhập                                         |
-| `login`          | `/login`          | ❌        | ❌          | Tất cả                                                                                       |
+| `home`           | `/`               | ❌       | ❌         | Tất cả - nhưng nội dung khác nhau (admin thấy full, member thấy giới hạn)                    |
+| `dashboard`      | `/sessions`       | ✅       | ✅         | Admin only — toàn bộ sessions                                                                |
+| `create-session` | `/create-session` | ✅       | ✅         | Admin only                                                                                   |
+| `session-detail` | `/session/:id`    | ❌       | ❌         | **Admin:** tất cả status. **Member/non-login:** chỉ sessions đã finalized (status != 'open') |
+| `members`        | `/members`        | ❌       | ❌         | Tất cả — admin thấy thêm action buttons                                                      |
+| `member-detail`  | `/member/:id`     | ❌       | ❌         | Tất cả — member tự xem của mình                                                              |
+| `profile`        | `/profile`        | ❌       | ❌         | Public route; UI phân nhánh theo trạng thái đăng nhập                                        |
+| `login`          | `/login`          | ❌       | ❌         | Tất cả                                                                                       |
 
 > **Content-based access** (không phải route-based): Một số trang accessible với tất cả, nhưng nội dung hiển thị khác nhau tùy `isAdmin` và `isAuthenticated`.
 
@@ -154,7 +151,7 @@ Bottom Nav tabs (current):
 ```typescript
 export const supabase = createClient(
   import.meta.env.VITE_SUPABASE_URL,
-  import.meta.env.VITE_SUPABASE_ANON_KEY
+  import.meta.env.VITE_SUPABASE_ANON_KEY,
 )
 ```
 
@@ -175,9 +172,7 @@ const data = ref<SomeType[]>([])
 const loading = ref(true)
 
 onMounted(async () => {
-  const { data: result, error } = await supabase
-    .from('table_name')
-    .select('...')
+  const { data: result, error } = await supabase.from('table_name').select('...')
   if (!error) data.value = result
   loading.value = false
 })
@@ -211,8 +206,8 @@ const langStore = useLangStore()
 const t = computed(() => langStore.t)
 
 // Usage:
-t.value('common.save')                           // → 'Lưu'
-t.value('payment.amount', { amount: 150000 })    // → 'Số tiền: 150,000đ'
+t.value('common.save') // → 'Lưu'
+t.value('payment.amount', { amount: 150000 }) // → 'Số tiền: 150,000đ'
 ```
 
 Keys được định nghĩa trong `src/locales/messages.ts`.  
