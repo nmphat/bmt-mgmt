@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useRoute } from 'vue-router'
-import { ref, onMounted, computed, nextTick, defineAsyncComponent } from 'vue'
+import { ref, onMounted, onUnmounted, computed, nextTick, defineAsyncComponent } from 'vue'
 import { supabase } from '@/lib/supabase'
 import type { MemberDebtSummary, GroupPaymentData } from '@/types'
 import { useLangStore } from '@/stores/lang'
@@ -8,9 +8,13 @@ import HomeDebtTable from '@/components/HomeDebtTable.vue'
 import { useToast } from 'vue-toastification'
 // The payment modals (QR, bank config, copy/check icons) are only needed after a tap on "pay": keep them
 // out of the chunk the debt list waits for.
-const PaymentQRModal = defineAsyncComponent(() => import('@/components/PaymentQRModal.vue'))
+const loadPaymentQRModal = () => import('@/components/PaymentQRModal.vue')
+const PaymentQRModal = defineAsyncComponent(loadPaymentQRModal)
 const CashPaymentModal = defineAsyncComponent(() => import('@/components/CashPaymentModal.vue'))
 import { useAuthStore } from '@/stores/auth'
+import { useBankConfigStore } from '@/stores/bankConfig'
+import { usePaymentPrefetch } from '@/composables/usePaymentPrefetch'
+import { vietQrImageUrl } from '@/utils/vietqr'
 import PageContainer from '@/components/ui/PageContainer.vue'
 import Alert from '@/components/ui/Alert.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
@@ -21,12 +25,14 @@ const route = useRoute()
 const forbidden = computed(() => route.query.reason === 'forbidden')
 const toast = useToast()
 const authStore = useAuthStore()
+const bankConfigStore = useBankConfigStore()
 
 const members = ref<MemberDebtSummary[]>([])
 const loading = ref(true)
 const errorMessage = ref('')
 const searchQuery = ref('')
 const showPaymentModal = ref(false)
+const paymentLoading = ref(false) // the modal is already open while the payment is being created
 const selectedGroupPayment = ref<GroupPaymentData | null>(null)
 const debtTableKey = ref(0)
 const groupPaymentCompleted = ref(false)
@@ -92,64 +98,110 @@ async function handleGroupPay(memberIds: string[]) {
   await createPaymentForMembers(memberIds)
 }
 
-async function createPaymentForMembers(memberIds: string[]) {
-  try {
-    // 1. Unpaid snapshots of these members (one RPC; guests can pay too)
-    const { data, error } = await supabase.rpc('list_unpaid_snapshots', {
-      p_member_ids: memberIds,
-    })
+// One round trip: unpaid snapshots + group payment together (create_group_payment_for_members). Until that RPC exists on the
+// database it answers "function not found" (PGRST202 / 42883) and the two older RPCs do the same job one after the other.
+async function createGroupPayment(memberIds: string[]): Promise<GroupPaymentData | null> {
+  const { data, error } = await supabase.rpc('create_group_payment_for_members', {
+    p_member_ids: memberIds,
+  })
+  if (!error) return (data as GroupPaymentData | null) ?? null
+  if (error.code !== 'PGRST202' && error.code !== '42883') throw error
 
-    if (error) throw error
+  // 1. Unpaid snapshots of these members (one RPC; guests can pay too)
+  const { data: rows, error: listError } = await supabase.rpc('list_unpaid_snapshots', {
+    p_member_ids: memberIds,
+  })
+  if (listError) throw listError
+  if (!rows || rows.length === 0) return null
 
-    if (!data || data.length === 0) {
-      toast.info(t.value('debt.noDebt'))
-      return
-    }
+  const snapshotIds: string[] = []
+  const memberMap = new Map<string, { name: string; amount: number }>()
+  ;(
+    rows as {
+      snapshot_id: string
+      member_id: string
+      member_name: string
+      remaining_amount: number
+    }[]
+  ).forEach((row) => {
+    snapshotIds.push(row.snapshot_id)
+    const amount = Number(row.remaining_amount) || 0
+    const current = memberMap.get(row.member_id)
+    if (current) current.amount += amount
+    else memberMap.set(row.member_id, { name: row.member_name || 'Unknown', amount })
+  })
 
-    const snapshotIds: string[] = []
-    const memberMap = new Map<string, { name: string; amount: number }>()
+  // 2. Create (or reuse) the group payment
+  const { data: rpcResponse, error: rpcError } = await supabase.rpc('create_group_payment', {
+    p_snapshot_ids: snapshotIds,
+  })
+  if (rpcError) throw rpcError
 
-    ;(
-      data as {
-        snapshot_id: string
-        member_id: string
-        member_name: string
-        remaining_amount: number
-      }[]
-    ).forEach((row) => {
-      snapshotIds.push(row.snapshot_id)
-      const amount = Number(row.remaining_amount) || 0
-      const current = memberMap.get(row.member_id)
-      if (current) current.amount += amount
-      else memberMap.set(row.member_id, { name: row.member_name || 'Unknown', amount })
-    })
-
-    // 2. Call create_group_payment RPC
-    const { data: rpcResponse, error: rpcError } = await supabase.rpc('create_group_payment', {
-      p_snapshot_ids: snapshotIds,
-    })
-
-    if (rpcError) throw rpcError
-
-    // 3. Construct full GroupPaymentData
-    const groupData: GroupPaymentData = {
-      group_code: rpcResponse.group_code,
-      total_amount: rpcResponse.total_amount,
-      snapshot_ids: snapshotIds,
-      member_count: memberMap.size,
-      members: Array.from(memberMap.values()),
-    }
-
-    selectedGroupPayment.value = groupData
-    groupPaymentCompleted.value = false
-    showPaymentModal.value = true
-  } catch (error: any) {
-    console.error('Error creating payment:', error)
-    toast.error(error.message || t.value('debt.errorState'))
+  return {
+    group_code: rpcResponse.group_code,
+    total_amount: rpcResponse.total_amount,
+    snapshot_ids: snapshotIds,
+    member_count: memberMap.size,
+    members: Array.from(memberMap.values()),
   }
 }
 
+// Ahead of the tap, but only where the user is heading (finger down or pointer over the QR button, or a group being
+// picked): that payment is created and its QR image loaded into the browser cache, so the sheet only has to show them.
+// Nothing is created for members nobody aims at: every payment is a row in group_payment_requests.
+// The same URL the sheet draws is used, hence a cache hit.
+const preloadedQr = new Set<string>()
+function preloadQr(data: GroupPaymentData) {
+  const bank = bankConfigStore.activeBank
+  if (!bank) return
+  const url = vietQrImageUrl(bank, data.total_amount, data.group_code)
+  if (preloadedQr.has(url)) return
+  preloadedQr.add(url)
+  new Image().src = url
+}
+const payments = usePaymentPrefetch(createGroupPayment, preloadQr)
+
+async function createPaymentForMembers(memberIds: string[]) {
+  // Open the sheet at once with a placeholder: the RPC below takes a moment, the tap must answer now.
+  selectedGroupPayment.value = null
+  groupPaymentCompleted.value = false
+  paymentLoading.value = true
+  showPaymentModal.value = true
+  try {
+    const groupData = await payments.get(memberIds)
+    if (!groupData) {
+      showPaymentModal.value = false
+      toast.info(t.value('debt.noDebt'))
+      return
+    }
+    selectedGroupPayment.value = {
+      ...groupData,
+      member_count: groupData.member_count ?? groupData.members?.length ?? 0,
+    }
+  } catch (error: any) {
+    console.error('Error creating payment:', error)
+    showPaymentModal.value = false
+    toast.error(error.message || t.value('debt.errorState'))
+  } finally {
+    paymentLoading.value = false
+  }
+}
+
+function handlePayIntent(memberId: string) {
+  void payments.warm([[memberId]])
+}
+
+// A group being picked: wait until the picking pauses, so each tick of a checkbox does not create a payment.
+let selectionTimer: ReturnType<typeof setTimeout> | undefined
+function handleSelectionChange(memberIds: string[]) {
+  clearTimeout(selectionTimer)
+  if (memberIds.length < 2) return
+  selectionTimer = setTimeout(() => void payments.warm([memberIds]), 500)
+}
+onUnmounted(() => clearTimeout(selectionTimer))
+
 function handlePaymentComplete() {
+  payments.clear() // amounts moved: never show a cached one after money arrived
   // Refresh debt data after payment completes, but keep the sheet open so the
   // success state remains visible until the user explicitly closes it.
   currentPage.value = 1
@@ -197,7 +249,12 @@ async function handleCashSuccess() {
   debtTableKey.value += 1
 }
 
-onMounted(fetchDebts)
+// Once the debt list is on screen, warm what the QR sheet needs (its code and the bank account) so a tap does not wait for them.
+onMounted(async () => {
+  await fetchDebts()
+  void loadPaymentQRModal().catch(() => {})
+  void bankConfigStore.fetchConfigs().catch(() => {})
+})
 </script>
 
 <template>
@@ -219,6 +276,8 @@ onMounted(fetchDebts)
       @pay-single="handleSinglePay"
       @pay-group="handleGroupPay"
       @pay-cash="handleCashPay"
+      @selection-change="handleSelectionChange"
+      @pay-intent="handlePayIntent"
       @load-more="loadMore"
     />
 
@@ -227,6 +286,7 @@ onMounted(fetchDebts)
       :show="showPaymentModal"
       :snapshot="null"
       :group-data="selectedGroupPayment"
+      :loading="paymentLoading"
       member-name=""
       @close="handlePaymentModalClose"
       @payment-complete="handlePaymentComplete"

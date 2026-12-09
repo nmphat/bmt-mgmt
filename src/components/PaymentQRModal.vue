@@ -19,6 +19,8 @@ import ModalHeader from '@/components/ui/ModalHeader.vue'
 import ModalFooter from '@/components/ui/ModalFooter.vue'
 import Button from '@/components/ui/Button.vue'
 import Alert from '@/components/ui/Alert.vue'
+import Skeleton from '@/components/ui/Skeleton.vue'
+import SkeletonRegion from '@/components/skeletons/SkeletonRegion.vue'
 
 const langStore = useLangStore()
 const bankConfigStore = useBankConfigStore()
@@ -31,6 +33,7 @@ const props = defineProps<{
   memberName: string
   groupData?: GroupPaymentData | null
   isPaid?: boolean
+  loading?: boolean // the sheet is open but the payment is still being created
 }>()
 
 const emit = defineEmits<{
@@ -39,6 +42,7 @@ const emit = defineEmits<{
 }>()
 
 const copied = ref(false)
+const qrLoaded = ref(false) // the QR image has arrived; until then a placeholder holds its place
 const pollTimer = ref<number | null>(null)
 const isPaymentComplete = ref(false)
 
@@ -60,6 +64,11 @@ const qrUrl = computed(() => {
   if (!bankConfig) return ''
   return vietQrImageUrl(bankConfig, remainingAmount.value, paymentInfo.value)
 })
+
+watch(
+  () => qrUrl.value,
+  () => (qrLoaded.value = false),
+)
 
 async function copyPaymentCode() {
   if (!paymentInfo.value) return
@@ -332,17 +341,30 @@ onUnmounted(() => {
             :title="
               isPaid || isPaymentComplete
                 ? t('payment.paymentSuccess')
-                : props.groupData
-                  ? t('payment.groupPaymentFor', { count: groupMemberCount })
-                  : t('payment.paymentFor', { name: memberName })
+                : loading && !props.groupData && !snapshot
+                  ? t('common.loading')
+                  : props.groupData
+                    ? t('payment.groupPaymentFor', { count: groupMemberCount })
+                    : t('payment.paymentFor', { name: memberName })
             "
             :close-label="t('common.cancel')"
             @close="handleClose"
           />
         </template>
 
+        <SkeletonRegion v-if="loading && !snapshot && !groupData" class="flex flex-col gap-4 py-5">
+          <div class="flex items-center gap-4">
+            <Skeleton shape="Block" class="size-40 shrink-0" />
+            <div class="flex flex-1 flex-col gap-3">
+              <Skeleton shape="Block" class="h-16" />
+              <Skeleton shape="Block" class="h-10" />
+            </div>
+          </div>
+          <Skeleton shape="Block" class="h-40" />
+        </SkeletonRegion>
+
         <div
-          v-if="snapshot || groupData"
+          v-else-if="snapshot || groupData"
           data-ds="Payment QR Body"
           :data-ds-state="isPaid || isPaymentComplete ? 'Paid' : 'Pending'"
           class="flex flex-col items-center gap-5 bg-surface-card py-5"
@@ -386,8 +408,14 @@ onUnmounted(() => {
               <div
                 data-ds="QR Image"
                 data-ds-style="Dashed"
-                class="shrink-0 rounded-xl border-2 border-dashed border-line-divider bg-surface-card p-1 shadow-sm"
+                class="relative shrink-0 rounded-xl border-2 border-dashed border-line-divider bg-surface-card p-1 shadow-sm"
               >
+                <Skeleton
+                  v-if="!qrLoaded"
+                  shape="Block"
+                  class="absolute inset-1 size-auto"
+                  data-testid="qr-placeholder"
+                />
                 <img
                   :src="qrUrl"
                   :alt="
@@ -395,7 +423,11 @@ onUnmounted(() => {
                       ? t('payment.groupPaymentFor', { count: groupMemberCount })
                       : t('payment.paymentFor', { name: memberName })
                   "
-                  class="size-40 object-contain sm:size-44"
+                  class="size-40 object-contain transition-opacity sm:size-44"
+                  :class="qrLoaded ? 'opacity-100' : 'opacity-0'"
+                  decoding="async"
+                  fetchpriority="high"
+                  @load="qrLoaded = true"
                 />
               </div>
               <div class="flex min-w-0 flex-1 flex-col gap-3">
