@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
 import { DollarSign, CircleCheckBig, Info, ArrowLeft } from 'lucide-vue-next'
+import { useModalA11y } from '@/composables/useModalA11y'
 import ModalPanel from '@/components/ui/ModalPanel.vue'
 import ModalHeader from '@/components/ui/ModalHeader.vue'
 import ModalFooter from '@/components/ui/ModalFooter.vue'
@@ -85,6 +86,13 @@ function handleClose() {
   emit('close')
 }
 
+const dialogRef = ref<HTMLElement | null>(null)
+useModalA11y(
+  computed(() => props.show),
+  dialogRef,
+  () => handleClose(),
+)
+
 function proceedToReview() {
   if (amount.value <= 0) {
     toast.error(t.value('payment.amountPositiveError'))
@@ -126,13 +134,15 @@ async function handleConfirm() {
 <template>
   <div
     v-if="show"
-    class="fixed inset-0 z-50"
+    ref="dialogRef"
+    tabindex="-1"
+    class="fixed inset-0 z-[100] outline-none"
     aria-labelledby="manual-payment-title"
     role="dialog"
     aria-modal="true"
   >
     <div
-      class="flex min-h-screen items-end justify-center px-0 text-center sm:items-center sm:px-4 sm:py-8"
+      class="flex min-h-dvh items-end justify-center px-0 text-center sm:items-center sm:px-4 sm:py-8"
     >
       <!-- Background overlay -->
       <div

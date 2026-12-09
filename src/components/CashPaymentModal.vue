@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase'
 import { useToast } from 'vue-toastification'
 import { useLangStore } from '@/stores/lang'
 import { DollarSign, CircleCheckBig, ArrowLeft } from 'lucide-vue-next'
+import { useModalA11y } from '@/composables/useModalA11y'
 import ModalPanel from '@/components/ui/ModalPanel.vue'
 import ModalHeader from '@/components/ui/ModalHeader.vue'
 import ModalFooter from '@/components/ui/ModalFooter.vue'
@@ -126,8 +127,7 @@ async function handleConfirm() {
         continue
       }
 
-      const freshRemaining =
-        (freshSnapshot.final_amount || 0) - (freshSnapshot.paid_amount || 0)
+      const freshRemaining = (freshSnapshot.final_amount || 0) - (freshSnapshot.paid_amount || 0)
       if (freshRemaining <= 0) continue // Already paid by another admin
 
       const payment = Math.min(freshRemaining, remainingInput)
@@ -149,9 +149,7 @@ async function handleConfirm() {
     }
 
     if (failedCount === 0) {
-      toast.success(
-        t.value('payment.cashPaymentSuccess', { count: paidSnapshotIds.length }),
-      )
+      toast.success(t.value('payment.cashPaymentSuccess', { count: paidSnapshotIds.length }))
     } else {
       toast.warning(
         t.value('payment.cashPaymentPartial', {
@@ -178,18 +176,27 @@ function handleClose() {
   if (isSubmitting.value) return
   emit('close')
 }
+
+const dialogRef = ref<HTMLElement | null>(null)
+useModalA11y(
+  computed(() => props.show),
+  dialogRef,
+  () => handleClose(),
+)
 </script>
 
 <template>
   <div
     v-if="show"
-    class="fixed inset-0 z-50"
+    ref="dialogRef"
+    tabindex="-1"
+    class="fixed inset-0 z-[100] outline-none"
     aria-labelledby="cash-payment-title"
     role="dialog"
     aria-modal="true"
   >
     <div
-      class="flex min-h-screen items-end justify-center px-0 text-center sm:items-center sm:px-4 sm:py-8"
+      class="flex min-h-dvh items-end justify-center px-0 text-center sm:items-center sm:px-4 sm:py-8"
     >
       <!-- Overlay -->
       <div
@@ -218,7 +225,8 @@ function handleClose() {
         </template>
 
         <!-- Body -->
-        <div data-ds="Cash Payment Body"
+        <div
+          data-ds="Cash Payment Body"
           :data-ds-step="
             loadingSnapshots
               ? 'Loading'
@@ -228,7 +236,8 @@ function handleClose() {
                   ? 'Confirm'
                   : undefined
           "
-          class="bg-surface-card py-4">
+          class="bg-surface-card py-4"
+        >
           <!-- Loading -->
           <div v-if="loadingSnapshots" class="flex justify-center py-8">
             <Spinner size="32" tone="Success" />
