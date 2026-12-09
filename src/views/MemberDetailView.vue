@@ -13,6 +13,7 @@ import { mergeTimeIntervals } from '@/utils/time'
 import Button from '@/components/ui/Button.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import IconButton from '@/components/ui/IconButton.vue'
+import PageContainer from '@/components/ui/PageContainer.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import PaymentStatusBadge from '@/components/ui/PaymentStatusBadge.vue'
 import Spinner from '@/components/ui/Spinner.vue'
@@ -241,7 +242,7 @@ onMounted(fetchMemberDetails)
 </script>
 
 <template>
-  <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+  <PageContainer width="Wide">
     <!-- Header -->
     <PageHeader layout="Back Title" :title="memberName" :subtitle="t('debt.history')" class="mb-6">
       <template #leading>
@@ -491,5 +492,5 @@ onMounted(fetchMemberDetails)
       @close="handlePaymentModalClose"
       @payment-complete="fetchMemberDetails"
     />
-  </div>
+  </PageContainer>
 </template>

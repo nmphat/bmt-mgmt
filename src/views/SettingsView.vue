@@ -22,6 +22,7 @@ import EmptyState from '@/components/ui/EmptyState.vue'
 import FormField from '@/components/ui/FormField.vue'
 import IconButton from '@/components/ui/IconButton.vue'
 import Input from '@/components/ui/Input.vue'
+import PageContainer from '@/components/ui/PageContainer.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import SectionHeader from '@/components/ui/SectionHeader.vue'
 
@@ -170,7 +171,7 @@ async function handleToggleShuttleActive(st: ShuttleType) {
 </script>
 
 <template>
-  <div class="mx-auto max-w-3xl px-4 py-6 sm:px-6 lg:px-8">
+  <PageContainer width="Narrow">
     <div class="mb-6">
       <Button as="RouterLink" to="/" size="Default" variant="Ghost" :leading-icon="ChevronLeft">
         {{ t('common.backToHome') }}
@@ -418,5 +419,5 @@ async function handleToggleShuttleActive(st: ShuttleType) {
         </div>
       </div>
     </section>
-  </div>
+  </PageContainer>
 </template>

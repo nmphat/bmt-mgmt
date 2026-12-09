@@ -11,6 +11,7 @@ import { useToast } from 'vue-toastification'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
+import PageContainer from '@/components/ui/PageContainer.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import SessionStatusBadge from '@/components/ui/SessionStatusBadge.vue'
 import Spinner from '@/components/ui/Spinner.vue'
@@ -68,7 +69,7 @@ watch(
 </script>
 
 <template>
-  <div class="max-w-7xl mx-auto px-4 py-6 sm:px-6 lg:px-8">
+  <PageContainer width="Wide">
     <PageHeader
       :layout="authStore.isAdmin ? 'Title Action' : 'Title'"
       :title="t('dashboard.title')"
@@ -131,5 +132,5 @@ watch(
         </div>
       </router-link>
     </div>
-  </div>
+  </PageContainer>
 </template>

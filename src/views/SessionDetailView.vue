@@ -46,6 +46,7 @@ import SessionStatusBadge from '@/components/ui/SessionStatusBadge.vue'
 import StatusIcon from '@/components/ui/StatusIcon.vue'
 import Spinner from '@/components/ui/Spinner.vue'
 import TableHeaderCell from '@/components/ui/TableHeaderCell.vue'
+import PageContainer from '@/components/ui/PageContainer.vue'
 import PaymentQRModal from '@/components/PaymentQRModal.vue'
 import ManualPaymentModal from '@/components/ManualPaymentModal.vue'
 import SessionExtraCharges from '@/components/SessionExtraCharges.vue'
@@ -1003,7 +1004,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="session-detail-shell mx-auto max-w-full px-4 py-4 sm:px-6 md:py-6 lg:px-8">
+  <PageContainer width="Wide" class="session-detail-shell">
     <div v-if="loading && !session" class="flex justify-center py-12">
       <Spinner size="48" />
     </div>
@@ -2155,7 +2156,7 @@ onUnmounted(() => {
         </div>
       </div>
     </Transition>
-  </div>
+  </PageContainer>
 
   <nav
     v-if="session"

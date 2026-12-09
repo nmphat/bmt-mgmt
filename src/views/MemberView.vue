@@ -14,6 +14,7 @@ import FormField from '@/components/ui/FormField.vue'
 import IconButton from '@/components/ui/IconButton.vue'
 import Input from '@/components/ui/Input.vue'
 import MemberActiveBadge from '@/components/ui/MemberActiveBadge.vue'
+import PageContainer from '@/components/ui/PageContainer.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import RoleBadge from '@/components/ui/RoleBadge.vue'
 import Select from '@/components/ui/Select.vue'
@@ -186,7 +187,7 @@ onMounted(fetchMembers)
 </script>
 
 <template>
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+  <PageContainer width="Wide">
     <PageHeader layout="Title Action" :title="t('member.title')" class="mb-6">
       <template #actions>
         <Button
@@ -494,5 +495,5 @@ onMounted(fetchMembers)
         </table>
       </div>
     </div>
-  </div>
+  </PageContainer>
 </template>

@@ -8,6 +8,7 @@ import HomeDebtTable from '@/components/HomeDebtTable.vue'
 import { useToast } from 'vue-toastification'
 import CashPaymentModal from '@/components/CashPaymentModal.vue'
 import { useAuthStore } from '@/stores/auth'
+import PageContainer from '@/components/ui/PageContainer.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 
 const langStore = useLangStore()
@@ -228,7 +229,7 @@ onMounted(fetchDebts)
 </script>
 
 <template>
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+  <PageContainer width="Wide">
     <PageHeader layout="Title" :title="t('debt.title')" class="mb-6" />
 
     <HomeDebtTable
@@ -263,5 +264,5 @@ onMounted(fetchDebts)
       @close="handleCashModalClose"
       @success="handleCashSuccess"
     />
-  </div>
+  </PageContainer>
 </template>

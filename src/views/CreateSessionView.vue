@@ -11,6 +11,7 @@ import Button from '@/components/ui/Button.vue'
 import FieldMessage from '@/components/ui/FieldMessage.vue'
 import FormField from '@/components/ui/FormField.vue'
 import Input from '@/components/ui/Input.vue'
+import PageContainer from '@/components/ui/PageContainer.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import type { CourtBookingDraft } from '@/types'
 
@@ -131,7 +132,7 @@ async function createSession() {
 </script>
 
 <template>
-  <div class="max-w-2xl mx-auto px-4 py-6 sm:px-6 lg:px-8">
+  <PageContainer width="Narrow">
     <div class="mb-6">
       <Button
         as="RouterLink"
@@ -251,5 +252,5 @@ async function createSession() {
         </div>
       </form>
     </div>
-  </div>
+  </PageContainer>
 </template>
