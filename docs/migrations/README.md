@@ -1152,7 +1152,7 @@ có thể để lại: không trigger nào gọi nó sau khi `DROP TRIGGER`, và
 
 ## 2026-09-14b-empty-interval-and-privilege-sweep.sql
 
-Chạy sau `2026-09-14-presence-guard-and-privilege-parity.sql`. Chưa áp lên
+Chạy sau `2026-09-14-presence-guard-and-privilege-parity.sql`. Đã áp lên (2026-12-09, parity 0 lệch)
 production. Bảy hàm, tất cả `CREATE OR REPLACE` (không `DROP`), cộng bốn lệnh
 REVOKE/GRANT. Không có `ALTER TABLE`, không có backfill, không có `DELETE`.
 
