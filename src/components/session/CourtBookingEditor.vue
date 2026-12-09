@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Plus, Trash2 } from 'lucide-vue-next'
 import { useLangStore } from '@/stores/lang'
 import { courtTotal, findOverlaps } from '@/utils/courtCost'
@@ -87,16 +87,55 @@ function patchBooking(index: number, patch: Partial<CourtBookingDraft>) {
   emit('update:bookings', next)
 }
 
-function renameCourt(courtName: string, newName: string) {
+// Per-court rename error + a tick that remounts the input so a rejected name snaps back.
+const nameErrors = ref<Record<string, string>>({})
+const resetTick = ref(0)
+
+function renameCourt(courtName: string, rawName: string) {
+  const newName = rawName.trim()
+  const clear = () => {
+    const { [courtName]: _drop, ...rest } = nameErrors.value
+    nameErrors.value = rest
+  }
+  if (newName === courtName) {
+    clear()
+    resetTick.value++
+    return
+  }
+  if (newName === '' || groupedByCourt.value.some((g) => g.court_name === newName)) {
+    nameErrors.value = {
+      ...nameErrors.value,
+      [courtName]: newName === '' ? 'courtBooking.nameRequired' : 'courtBooking.nameTaken',
+    }
+    resetTick.value++
+    return
+  }
+  clear()
   const next = props.bookings.map((b) =>
     b.court_name === courtName ? { ...b, court_name: newName } : b,
   )
   emit('update:bookings', next)
 }
 
+/** First free "Sân N": counting courts would collide with an existing name after one is deleted. */
+function nextCourtName(): string {
+  const taken = new Set(props.bookings.map((b) => b.court_name))
+  let n = 1
+  while (taken.has(`Sân ${n}`)) n++
+  return `Sân ${n}`
+}
+
+function removeCourt(courtName: string) {
+  if (groupedByCourt.value.length <= 1) return
+  emit(
+    'update:bookings',
+    props.bookings.filter((b) => b.court_name !== courtName),
+  )
+}
+
 function addCourt() {
   const newBooking: CourtBookingDraft = {
-    court_name: `Sân ${groupedByCourt.value.length + 1}`,
+    court_name: nextCourtName(),
     start_time: props.sessionStart,
     end_time: props.sessionEnd,
     price_per_hour: props.defaultPrice,
@@ -138,7 +177,7 @@ function removeSlot(index: number) {
 
     <div
       v-for="group in groupedByCourt"
-      :key="group.court_name"
+      :key="group.rows[0]!.index"
       data-testid="court-card"
       class="space-y-3 rounded-xl border border-line-divider p-4"
     >
@@ -150,6 +189,7 @@ function removeSlot(index: number) {
           v-slot="{ controlProps }"
         >
           <Input
+            :key="resetTick"
             v-bind="controlProps"
             :model-value="group.court_name"
             :model-modifiers="{ lazy: true }"
@@ -161,6 +201,17 @@ function removeSlot(index: number) {
           />
         </FormField>
         <Button
+          v-if="groupedByCourt.length > 1"
+          :data-testid="`remove-court-${group.court_name}`"
+          :disabled="disabled"
+          size="Default"
+          variant="Outline Danger"
+          :leading-icon="Trash2"
+          @click="removeCourt(group.court_name)"
+        >
+          {{ t('courtBooking.removeCourt') }}
+        </Button>
+        <Button
           :data-testid="`add-slot-${group.court_name}`"
           :disabled="disabled"
           size="Default"
@@ -171,6 +222,10 @@ function removeSlot(index: number) {
           {{ t('courtBooking.addSlot') }}
         </Button>
       </div>
+
+      <Alert v-if="nameErrors[group.court_name]" tone="Danger" size="Small" class="w-full">
+        {{ t(nameErrors[group.court_name]!) }}
+      </Alert>
 
       <div class="space-y-2">
         <div
