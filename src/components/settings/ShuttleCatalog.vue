@@ -22,12 +22,16 @@ import FormField from '@/components/ui/FormField.vue'
 import IconButton from '@/components/ui/IconButton.vue'
 import Input from '@/components/ui/Input.vue'
 import SectionHeader from '@/components/ui/SectionHeader.vue'
+import ListRowsSkeleton from '@/components/skeletons/ListRowsSkeleton.vue'
+import SkeletonRegion from '@/components/skeletons/SkeletonRegion.vue'
+import { useDelayedFlag } from '@/composables/useDelayedFlag'
 
 const langStore = useLangStore()
 const toast = useToast()
 const t = computed(() => langStore.t)
 
 const { types, loading, fetchTypes, addType, updateType, toggleActive, reorder } = useShuttleTypes()
+const showSkeleton = useDelayedFlag(loading)
 
 const showForm = ref(false)
 const form = reactive({ name: '', tube_price: 0, per_tube: 12 })
@@ -172,9 +176,9 @@ function onDrop(i: number) {
       </div>
     </form>
 
-    <EmptyState v-if="loading" align="Left" size="Small">
-      {{ t('common.loading') }}
-    </EmptyState>
+    <SkeletonRegion v-if="loading">
+      <ListRowsSkeleton v-if="showSkeleton" :count="4" />
+    </SkeletonRegion>
     <EmptyState v-else-if="types.length === 0" align="Left" size="Small">
       {{ t('shuttle.catalogEmpty') }}
     </EmptyState>

@@ -12,6 +12,9 @@ import Button from '@/components/ui/Button.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import RoleBadge from '@/components/ui/RoleBadge.vue'
 import SectionHeader from '@/components/ui/SectionHeader.vue'
+import Skeleton from '@/components/ui/Skeleton.vue'
+import SkeletonRegion from '@/components/skeletons/SkeletonRegion.vue'
+import { useDelayedFlag } from '@/composables/useDelayedFlag'
 
 const authStore = useAuthStore()
 const langStore = useLangStore()
@@ -22,6 +25,7 @@ const t = computed(() => langStore.t)
 const myDebt = ref(0)
 const unpaidCount = ref(0)
 const debtLoading = ref(false)
+const showDebtSkeleton = useDelayedFlag(debtLoading)
 
 async function fetchDebt() {
   if (!authStore.profile?.id) return
@@ -97,10 +101,15 @@ const isAdmin = computed(() => authStore.isAdmin)
         >
           <SectionHeader :title="t('profile.myDebt')" :level="3" />
           <div class="p-5">
-            <div v-if="debtLoading" class="flex items-center gap-2 text-sm text-fg-disabled">
-              <Loader2 class="size-4 animate-spin" />
-              {{ t('common.loading') }}
-            </div>
+            <SkeletonRegion v-if="debtLoading">
+              <div v-if="showDebtSkeleton" class="flex items-center justify-between gap-4">
+                <div class="flex flex-1 flex-col gap-2">
+                  <Skeleton class="h-7 w-40" />
+                  <Skeleton class="h-3 w-24" />
+                </div>
+                <Skeleton shape="Block" class="h-11 w-28" />
+              </div>
+            </SkeletonRegion>
             <div v-else class="flex items-center justify-between">
               <div>
                 <div
