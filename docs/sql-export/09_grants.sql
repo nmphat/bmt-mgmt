@@ -134,3 +134,16 @@ GRANT EXECUTE ON FUNCTION public.list_member_debts(text,int,int) TO anon, authen
 GRANT EXECUTE ON FUNCTION public.get_member_debt(uuid) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.list_unpaid_snapshots(uuid[]) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_snapshots_payment_status(uuid[],text) TO anon, authenticated;
+
+REVOKE EXECUTE ON FUNCTION public.is_admin_caller() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.get_session_detail(uuid) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.get_session_costs(uuid) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.list_session_snapshots(uuid) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.set_member_presence(uuid,uuid,uuid[],boolean) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.cancel_session(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.is_admin_caller() TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_session_detail(uuid) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_session_costs(uuid) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.list_session_snapshots(uuid) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.set_member_presence(uuid,uuid,uuid[],boolean) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.cancel_session(uuid) TO authenticated;

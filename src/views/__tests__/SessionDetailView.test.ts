@@ -44,38 +44,54 @@ const BASE_FIXTURES: Record<string, any> = {
   ],
 }
 
-// Per-test state: fixtures by table, forced errors by table, the recorded query calls and the toast spy.
+// Per-test state: table-shaped fixtures (served through the RPCs the page calls), forced errors, the recorded RPC calls
+// and the toast spy.
 const h = vi.hoisted(() => ({
   fixtures: {} as Record<string, any>,
   errors: {} as Record<string, any>,
   pending: new Set<string>(),
   upsertError: null as any,
-  calls: [] as { table: string; m: string; args: any[] }[],
+  costsHidden: false,
+  rpcCalls: [] as { fn: string; args: any }[],
   toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
 }))
 
-function makeQueryBuilder(table: string) {
-  const result = table in h.fixtures ? h.fixtures[table] : []
-  let isUpsert = false
-  const builder: any = {}
-  for (const m of ['select', 'eq', 'order', 'in', 'single', 'update', 'upsert', 'delete']) {
-    builder[m] = vi.fn((...args: any[]) => {
-      h.calls.push({ table, m, args })
-      if (m === 'upsert') isUpsert = true
-      return builder
-    })
+// Serves the page's read RPCs from `h.fixtures`; any other RPC (finalize, remove, update...) just succeeds.
+function fixtureRpc(fn: string, args?: any): Promise<any> {
+  h.rpcCalls.push({ fn, args })
+  const ok = (data: unknown) => Promise.resolve({ data, error: null })
+  const f = h.fixtures
+  switch (fn) {
+    case 'get_session_detail':
+      if (h.pending.has('view_session_summary')) return new Promise(() => {})
+      if (h.errors.view_session_summary)
+        return Promise.resolve({ data: null, error: h.errors.view_session_summary })
+      return ok({
+        costs_hidden: h.costsHidden,
+        session: { ...f.view_session_summary, shuttle_usage: f.sessions?.shuttle_usage ?? [] },
+        intervals: f.session_intervals ?? [],
+        bookings: f.session_court_bookings ?? [],
+        registrations: f.session_registrations ?? [],
+        presence: f.interval_presence ?? [],
+      })
+    case 'list_members':
+      return ok(f.members ?? [])
+    case 'list_session_snapshots':
+      return ok(
+        (f.session_costs_snapshot ?? []).map((s: any) => ({
+          ...s,
+          display_name: s.member?.display_name,
+        })),
+      )
+    case 'set_member_presence':
+      return Promise.resolve({ data: null, error: h.upsertError })
+    default:
+      return ok([])
   }
-  builder.then = (resolve: any, reject: any) => {
-    if (h.pending.has(table)) return new Promise(() => {}).then(resolve, reject)
-    const error = (isUpsert && h.upsertError) || h.errors[table] || null
-    return Promise.resolve({ data: error ? null : result, error }).then(resolve, reject)
-  }
-  return builder
 }
 
 vi.mock('@/lib/supabase', () => ({
   supabase: {
-    from: vi.fn((table: string) => makeQueryBuilder(table)),
     rpc: vi.fn(),
     removeChannel: vi.fn(),
     channel: vi.fn(() => {
@@ -111,12 +127,13 @@ beforeEach(() => {
   h.errors = {}
   h.pending.clear()
   h.upsertError = null
-  h.calls = []
+  h.rpcCalls = []
+  h.costsHidden = false
   h.toast.error.mockClear()
   h.toast.success.mockClear()
   vi.mocked(supabase.rpc)
     .mockReset()
-    .mockResolvedValue({ data: [], error: null } as any)
+    .mockImplementation(fixtureRpc as any)
 })
 
 afterEach(() => {
@@ -233,7 +250,26 @@ const cards = (w: ReturnType<typeof mount>) => w.findAll('[data-ds="Registration
 const rows = (w: ReturnType<typeof mount>) => w.findAll('tr[data-ds="Attendance Row"]')
 const PALETTE_CLASS =
   /(?:^|[^a-z-])((?:bg|text|border|ring|divide|from|via|to|outline|fill|stroke|placeholder|decoration|accent|caret)-(?:gray|red|green|amber|blue|emerald|brand|slate|zinc|neutral|stone|orange|yellow|lime|teal|cyan|sky|indigo|violet|purple|fuchsia|pink|rose)-\d+)/g
-const upserts = () => h.calls.filter((c) => c.m === 'upsert')
+const presenceCalls = () => h.rpcCalls.filter((c) => c.fn === 'set_member_presence')
+
+describe('SessionDetailView live costs are for the admin only', () => {
+  it('open session, non-admin: the costs section says they are hidden, no fee tiles, no cost rows', async () => {
+    withSession({ status: 'open' }, ATTENDANCE_TABLES)
+    h.costsHidden = true
+    const w = await mountDetail('guest')
+    expect(w.get('[data-testid="costs-hidden"]').text()).toBe(t('session.costsHiddenHint'))
+    expect(w.text()).not.toContain(t('session.courtFee'))
+    expect(w.text()).not.toContain(t('session.shuttleFee'))
+    expect(w.find('[data-ds="Cost Table Row"]').exists()).toBe(false)
+  })
+
+  it('open session, admin: no hidden notice and the fee tiles are shown', async () => {
+    withSession({ status: 'open' }, ATTENDANCE_TABLES)
+    const w = await mountDetail('admin')
+    expect(w.find('[data-testid="costs-hidden"]').exists()).toBe(false)
+    expect(w.text()).toContain(t('session.courtFee'))
+  })
+})
 
 describe('SessionDetailView page states', () => {
   it('shows the 48 Spinner while the session is loading', async () => {
@@ -256,10 +292,11 @@ describe('SessionDetailView page states', () => {
     expect(refresh.attributes('data-ds-style')).toBe('Outline Danger')
     expect(refresh.attributes('data-ds-size')).toBe('Default')
     expect(refresh.text()).toBe(t('session.refreshSession'))
-    const before = h.calls.filter((c) => c.table === 'view_session_summary' && c.m === 'single')
+    const detailCalls = () => h.rpcCalls.filter((c) => c.fn === 'get_session_detail')
+    const before = detailCalls()
     await refresh.trigger('click')
     await flushPromises()
-    const after = h.calls.filter((c) => c.table === 'view_session_summary' && c.m === 'single')
+    const after = detailCalls()
     expect(after.length).toBe(before.length + 1)
   })
 })
@@ -339,23 +376,19 @@ describe('SessionDetailView overview', () => {
     expect(supabase.rpc).toHaveBeenCalledWith('finalize_session', { p_session_id: 'session-1' })
   })
 
-  it('cancels through sessions.update after confirm, and does nothing when confirm is refused', async () => {
+  it('cancels through cancel_session after confirm, and does nothing when confirm is refused', async () => {
     withSession({ status: 'open' })
     const confirm = confirmMock.mockResolvedValue(false)
     const w = await mountDetail('admin')
     await button(w, t('session.cancelSession')).trigger('click')
     await flushPromises()
-    expect(h.calls.filter((c) => c.m === 'update')).toHaveLength(0)
+    expect(h.rpcCalls.filter((c) => c.fn === 'cancel_session')).toHaveLength(0)
     confirm.mockResolvedValue(true)
     await button(w, t('session.cancelSession')).trigger('click')
     await flushPromises()
-    const update = h.calls.findIndex((c) => c.m === 'update')
-    expect(h.calls[update]).toEqual({
-      table: 'sessions',
-      m: 'update',
-      args: [{ status: 'cancelled' }],
-    })
-    expect(h.calls[update + 1]).toEqual({ table: 'sessions', m: 'eq', args: ['id', 'session-1'] })
+    expect(h.rpcCalls.filter((c) => c.fn === 'cancel_session')).toEqual([
+      { fn: 'cancel_session', args: { p_session_id: 'session-1' } },
+    ])
   })
 
   it('shows the cancelled banner as an Alert Neutral Banner with an X icon', async () => {
@@ -533,7 +566,7 @@ describe('SessionDetailView attendance header and member select', () => {
     vi.mocked(supabase.rpc).mockImplementation((name: string) =>
       name === 'add_member_to_session_full_presence'
         ? (new Promise((resolve) => (release = resolve)) as any)
-        : Promise.resolve({ data: [], error: null }),
+        : fixtureRpc(name),
     )
     await register().trigger('click')
     expect(register().attributes('aria-busy')).toBe('true')
@@ -598,17 +631,14 @@ describe('SessionDetailView registrations and presence', () => {
     expect(empty.text()).toBe(t('session.noRegisteredMembers'))
   })
 
-  it('upserts is_present for the ticked interval and reverts on error', async () => {
+  it('sets presence for the ticked interval through set_member_presence and reverts on error', async () => {
     openAttendance()
     const w = await mountDetail('admin')
     const boxes = () => rows(w)[0]!.findAll('input[type="checkbox"]')
     await boxes()[0]!.setValue(true)
     await flushPromises()
-    expect(upserts().map((c) => c.args)).toEqual([
-      [
-        { interval_id: 'i1', member_id: 'm1', is_present: true },
-        { onConflict: 'interval_id, member_id' },
-      ],
+    expect(presenceCalls().map((c) => c.args)).toEqual([
+      { p_session_id: 'session-1', p_member_id: 'm1', p_interval_ids: ['i1'], p_is_present: true },
     ])
 
     h.upsertError = { message: 'fail' }
@@ -619,7 +649,7 @@ describe('SessionDetailView registrations and presence', () => {
     expect(second.attributes('data-ds-checked')).toBe('true')
   })
 
-  it('marks a member absent by upserting every interval as not present', async () => {
+  it('marks a member absent through set_member_presence for every interval', async () => {
     openAttendance()
     const w = await mountDetail('admin')
     const absentBtn = cards(w)[0]!
@@ -627,14 +657,13 @@ describe('SessionDetailView registrations and presence', () => {
       .find((b) => b.text() === t('session.markAbsent'))!
     await absentBtn.trigger('click')
     await flushPromises()
-    expect(upserts().map((c) => c.args)).toEqual([
-      [
-        [
-          { interval_id: 'i1', member_id: 'm1', is_present: false },
-          { interval_id: 'i2', member_id: 'm1', is_present: false },
-        ],
-        { onConflict: 'interval_id, member_id' },
-      ],
+    expect(presenceCalls().map((c) => c.args)).toEqual([
+      {
+        p_session_id: 'session-1',
+        p_member_id: 'm1',
+        p_interval_ids: ['i1', 'i2'],
+        p_is_present: false,
+      },
     ])
   })
 
@@ -759,7 +788,11 @@ describe('SessionDetailView S6 range', () => {
   })
 
   it('announces the in-session error Alert with role alert and aria-live polite', async () => {
-    vi.mocked(supabase.rpc).mockResolvedValue({ data: null, error: { message: 'x' } } as any)
+    vi.mocked(supabase.rpc).mockImplementation(((name: string, args: any) =>
+      name === 'get_session_costs'
+        ? Promise.resolve({ data: null, error: { message: 'x' } })
+        : fixtureRpc(name, args)) as any)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     const w = await mountDetail('member')
     const alert = w.get('.space-y-4 > [data-ds="Alert"]')
     expect(alert.attributes('data-ds-tone')).toBe('Danger')
@@ -782,11 +815,12 @@ const costRow = (id: string, name: string, total: number, extra: number) => ({
 })
 const COSTS = [costRow('m1', 'An', 140000, 20000), costRow('m2', 'Binh', 110000, -10000)]
 const withCosts = (data: any[]) =>
-  vi.mocked(supabase.rpc).mockImplementation(((name: string) =>
-    Promise.resolve({
-      data: name === 'calculate_session_costs' ? data : [],
-      error: null,
-    })) as any)
+  vi
+    .mocked(supabase.rpc)
+    .mockImplementation(((name: string, args: any) =>
+      name === 'get_session_costs'
+        ? Promise.resolve({ data, error: null })
+        : fixtureRpc(name, args)) as any)
 
 const snap = (id: string, member_id: string, name: string, status: string, paid = 0) => ({
   id,
@@ -1031,7 +1065,7 @@ describe('SessionDetailView S7 payments', () => {
     vi.mocked(supabase.rpc).mockImplementation(((name: string) =>
       name === 'create_group_payment'
         ? new Promise((r) => (resolve = r))
-        : Promise.resolve({ data: [], error: null })) as any)
+        : fixtureRpc(name)) as any)
     const w = await mountDetail('admin')
     await w.get('input[type="checkbox"][value="snap-1"]').setValue(true)
     await w.get('[data-ds="Floating Selection Bar"] [data-ds="Button"]').trigger('click')
@@ -1047,12 +1081,10 @@ describe('SessionDetailView S7 payments', () => {
 
   it('toasts the group payment error', async () => {
     waiting()
-    vi.mocked(supabase.rpc).mockImplementation(((name: string) =>
-      Promise.resolve(
-        name === 'create_group_payment'
-          ? { data: null, error: { message: 'x' } }
-          : { data: [], error: null },
-      )) as any)
+    vi.mocked(supabase.rpc).mockImplementation(((name: string, args: any) =>
+      name === 'create_group_payment'
+        ? Promise.resolve({ data: null, error: { message: 'x' } })
+        : fixtureRpc(name, args)) as any)
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const w = await mountDetail('admin')
     await w.get('input[type="checkbox"][value="snap-1"]').setValue(true)

@@ -169,6 +169,8 @@ export const messages = {
       markAbsent: 'Đánh dấu vắng',
       presentIntervals: 'Ca có mặt',
       paymentSnapshotsEmpty: 'Chưa có công nợ đã chốt cho buổi này.',
+      costsHiddenHint:
+        'Chi phí trực tiếp của buổi đang mở chỉ admin xem được. Sau khi chốt buổi sẽ hiện ở đây.',
       liveCostsEmpty: 'Chưa có chi phí để hiển thị.',
       sessionLoading: 'Đang tải chi tiết buổi...',
       sessionLoadError: 'Không tải được buổi. Hãy làm mới hoặc báo quản trị viên nếu lỗi tiếp tục.',
@@ -603,6 +605,8 @@ export const messages = {
       markAbsent: 'Mark absent',
       presentIntervals: 'Present intervals',
       paymentSnapshotsEmpty: 'No finalized payment snapshots for this session yet.',
+      costsHiddenHint:
+        'Live costs of an open session are visible to the admin only. They appear here once the session is finalised.',
       liveCostsEmpty: 'No costs to display yet.',
       sessionLoading: 'Loading session details...',
       sessionLoadError: 'Could not load this session. Refresh or contact an admin if it continues.',

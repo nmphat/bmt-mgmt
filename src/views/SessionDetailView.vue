@@ -113,6 +113,8 @@ const activeSection = ref('overview-section')
 const lastStatusForActiveSection = ref<string | null>(null)
 const pageError = ref('')
 const paymentDataError = ref('')
+// Set by get_session_detail: a non-admin looking at an open session gets no live costs.
+const costsHidden = ref(false)
 const actionError = ref('')
 
 type SessionSectionId =
@@ -212,6 +214,15 @@ const currencyFormatters: { [key: string]: Intl.NumberFormat } = {
   }),
 }
 
+interface SessionDetailPayload {
+  costs_hidden: boolean
+  session: SessionSummaryResponse & { shuttle_usage?: SessionSummary['shuttle_usage'] }
+  intervals: Interval[]
+  bookings: CourtBooking[]
+  registrations: SessionRegistration[]
+  presence: { member_id: string; interval_id: string; is_present: boolean }[]
+}
+
 type SessionSummaryResponse = Omit<
   SessionSummary,
   'court_fee_total' | 'shuttle_fee_total' | 'total_intervals' | 'total_registrations'
@@ -306,15 +317,16 @@ async function fetchData(refreshCostsOnly = false) {
       actionError.value = ''
     }
 
-    // Fetch session summary (Always fetch this now to detect status changes)
-    const { data: sessionData, error: sessionError } = await supabase
-      .from('view_session_summary')
-      .select('*')
-      .eq('id', sessionId)
-      .single()
-
-    if (sessionError) throw sessionError
-    const normalizedSession = normalizeSessionSummary(sessionData)
+    // One RPC for the whole page (summary, intervals, bookings, registrations, presence). Money fields come back
+    // zeroed for a non-admin while the session is open (costs_hidden).
+    const { data: detail, error: detailError } = await supabase.rpc('get_session_detail', {
+      p_session_id: sessionId,
+    })
+    if (detailError) throw detailError
+    if (!detail) throw new Error('Session not found')
+    const d = detail as SessionDetailPayload
+    costsHidden.value = d.costs_hidden
+    const normalizedSession = normalizeSessionSummary(d.session)
     session.value = normalizedSession
 
     if (lastStatusForActiveSection.value === null) {
@@ -342,67 +354,21 @@ async function fetchData(refreshCostsOnly = false) {
     }
 
     if (!refreshCostsOnly) {
-      // Fetch intervals
-      const { data: intervalsData, error: intervalsError } = await supabase
-        .from('session_intervals')
-        .select('*')
-        .eq('session_id', sessionId)
-        .order('idx', { ascending: true })
-      if (intervalsError) throw intervalsError
-      intervals.value = intervalsData || []
+      intervals.value = d.intervals || []
+      courtBookings.value = d.bookings || []
+      if (session.value) session.value.shuttle_usage = d.session.shuttle_usage || []
 
-      // Fetch all members for registration dropdown
-      const { data: membersData, error: membersError } = await supabase
-        .from('members')
-        .select('*')
-        .order('display_name', { ascending: true })
+      // Members for the registration dropdown (admin only needs them)
+      const { data: membersData, error: membersError } = await supabase.rpc('list_members')
       if (membersError) throw membersError
-      allMembers.value = membersData || []
-
-      // Fetch court bookings
-      const { data: bookingsData, error: bookingsError } = await supabase
-        .from('session_court_bookings')
-        .select('*')
-        .eq('session_id', sessionId)
-        .order('court_name', { ascending: true })
-        .order('start_time', { ascending: true })
-      if (bookingsError) throw bookingsError
-      courtBookings.value = bookingsData || []
-
-      // Fetch shuttle_usage (not in view_session_summary)
-      const { data: sessionRow, error: sessionRowErr } = await supabase
-        .from('sessions')
-        .select('shuttle_usage')
-        .eq('id', sessionId)
-        .single()
-      if (sessionRowErr) throw sessionRowErr
-      if (session.value && sessionRow) {
-        session.value.shuttle_usage = sessionRow.shuttle_usage || []
-      }
+      allMembers.value = (membersData || []) as Member[]
     }
 
-    // Fetch registrations (with member details)
-    const { data: regsData, error: regsError } = await supabase
-      .from('session_registrations')
-      .select('*, member:members(*)')
-      .eq('session_id', sessionId)
-    if (regsError) throw regsError
-
-    const sortedRegs = (regsData || []) as SessionRegistration[]
+    const sortedRegs = [...(d.registrations || [])] as SessionRegistration[]
     sortedRegs.sort((a, b) =>
       (a.member?.display_name || '').localeCompare(b.member?.display_name || '', 'vi'),
     )
     registrations.value = sortedRegs
-
-    // Fetch presence
-    const { data: presenceData, error: presenceError } = await supabase
-      .from('interval_presence')
-      .select('*')
-      .in(
-        'interval_id',
-        intervals.value.map((i) => i.id),
-      )
-    if (presenceError) throw presenceError
 
     // Initialize presence matrix
     const matrix: Record<string, Record<string, boolean>> = {}
@@ -414,12 +380,10 @@ async function fetchData(refreshCostsOnly = false) {
       matrix[reg.member_id] = memberMatrix
     }
 
-    if (presenceData) {
-      for (const p of presenceData) {
-        const memberMatrix = matrix[p.member_id]
-        if (memberMatrix) {
-          memberMatrix[p.interval_id] = p.is_present
-        }
+    for (const p of d.presence || []) {
+      const memberMatrix = matrix[p.member_id]
+      if (memberMatrix) {
+        memberMatrix[p.interval_id] = p.is_present
       }
     }
     presence.value = matrix
@@ -446,10 +410,7 @@ async function fetchData(refreshCostsOnly = false) {
 }
 
 async function fetchSnapshotData() {
-  const { data, error } = await supabase
-    .from('session_costs_snapshot')
-    .select('*, member:members(display_name)')
-    .eq('session_id', sessionId)
+  const { data, error } = await supabase.rpc('list_session_snapshots', { p_session_id: sessionId })
 
   if (error) {
     console.error('Error fetching snapshots:', error)
@@ -457,12 +418,11 @@ async function fetchSnapshotData() {
     return
   }
 
-  const sortedSnapshots = (data || []).map((s: any) => ({
+  const sortedSnapshots = ((data || []) as any[]).map((s) => ({
     ...s,
-    display_name: s.member?.display_name || t.value('common.unknown'), // Need to add 'unknown' to messages.ts
+    display_name: s.display_name || t.value('common.unknown'),
   })) as (CostSnapshot & { display_name: string })[]
   sortedSnapshots.sort((a, b) => a.display_name.localeCompare(b.display_name, 'vi'))
-  snapshots.value = sortedSnapshots
   snapshots.value = sortedSnapshots
 }
 
@@ -490,7 +450,6 @@ async function finalizeSession() {
   }
 }
 
-// Preserve existing sessions.update mutations for edit/cancel flows.
 async function cancelSession() {
   if (!isSessionEditable.value) return
   if (!session.value) return
@@ -498,10 +457,7 @@ async function cancelSession() {
 
   try {
     actionError.value = ''
-    const { error } = await supabase
-      .from('sessions')
-      .update({ status: 'cancelled' })
-      .eq('id', sessionId)
+    const { error } = await supabase.rpc('cancel_session', { p_session_id: sessionId })
 
     if (error) throw error
     toast.success(t.value('toast.sessionCancelled'))
@@ -661,25 +617,19 @@ async function registerMembers() {
   }
 }
 
-async function removeRegistration(regId: string, name: string, memberId?: string) {
+async function removeRegistration(name: string, memberId: string) {
   if (!isSessionEditable.value) return
   if (!(await confirmAction(t.value('session.removeConfirm', { name }), { danger: true }))) return
 
   try {
     actionError.value = ''
 
-    if (memberId) {
-      // Use RPC to clean up all related data (presence, charges, snapshots, registration)
-      const { error } = await supabase.rpc('remove_member_from_session', {
-        p_session_id: sessionId,
-        p_member_id: memberId,
-      })
-      if (error) throw error
-    } else {
-      // Fallback: direct delete if memberId not available
-      const { error } = await supabase.from('session_registrations').delete().eq('id', regId)
-      if (error) throw error
-    }
+    // One RPC cleans up presence, charges, snapshots and the registration together.
+    const { error } = await supabase.rpc('remove_member_from_session', {
+      p_session_id: sessionId,
+      p_member_id: memberId,
+    })
+    if (error) throw error
 
     toast.success(t.value('toast.registrationRemoved'))
     await fetchData(true)
@@ -691,7 +641,7 @@ async function removeRegistration(regId: string, name: string, memberId?: string
 }
 
 async function fetchCosts() {
-  const { data, error } = await supabase.rpc('calculate_session_costs', { p_session_id: sessionId })
+  const { data, error } = await supabase.rpc('get_session_costs', { p_session_id: sessionId })
   if (error) {
     console.error('Error fetching costs:', error)
     paymentDataError.value = t.value('session.paymentDataLoadError')
@@ -719,14 +669,12 @@ async function togglePresence(memberId: string, intervalId: string) {
     presence.value[memberId][intervalId] = newValue
   }
 
-  const { error } = await supabase.from('interval_presence').upsert(
-    {
-      interval_id: intervalId,
-      member_id: memberId,
-      is_present: newValue,
-    },
-    { onConflict: 'interval_id, member_id' },
-  )
+  const { error } = await supabase.rpc('set_member_presence', {
+    p_session_id: sessionId,
+    p_member_id: memberId,
+    p_interval_ids: [intervalId],
+    p_is_present: newValue,
+  })
 
   if (error) {
     // Revert on error
@@ -751,11 +699,7 @@ async function toggleAbsent(reg: SessionRegistration) {
   if (!isSessionEditable.value) return
 
   const previousPresence = { ...(presence.value[reg.member_id] ?? {}) }
-  const rows = intervals.value.map((interval) => ({
-    interval_id: interval.id,
-    member_id: reg.member_id,
-    is_present: false,
-  }))
+  const intervalIds = intervals.value.map((interval) => interval.id)
 
   if (presence.value[reg.member_id]) {
     for (const interval of intervals.value) {
@@ -764,10 +708,13 @@ async function toggleAbsent(reg: SessionRegistration) {
   }
 
   const { error } =
-    rows.length > 0
-      ? await supabase
-          .from('interval_presence')
-          .upsert(rows, { onConflict: 'interval_id, member_id' })
+    intervalIds.length > 0
+      ? await supabase.rpc('set_member_presence', {
+          p_session_id: sessionId,
+          p_member_id: reg.member_id,
+          p_interval_ids: intervalIds,
+          p_is_present: false,
+        })
       : { error: null }
 
   if (error) {
@@ -1186,6 +1133,7 @@ onUnmounted(() => {
 
           <div class="flex flex-col gap-3 md:flex-row">
             <div
+              v-if="!costsHidden"
               data-ds="Stat Tile"
               data-ds-tone="Neutral"
               class="flex flex-col gap-1 rounded-xl bg-surface-subtle p-3 md:flex-1"
@@ -1196,6 +1144,7 @@ onUnmounted(() => {
               }}</span>
             </div>
             <div
+              v-if="!costsHidden"
               data-ds="Stat Tile"
               data-ds-tone="Neutral"
               class="flex flex-col gap-1 rounded-xl bg-surface-subtle p-3 md:flex-1"
@@ -1386,7 +1335,7 @@ onUnmounted(() => {
                 size="Default"
                 variant="Outline Danger"
                 :leading-icon="Trash2"
-                @click="removeRegistration(reg.id, reg.member?.display_name || '', reg.member_id)"
+                @click="removeRegistration(reg.member?.display_name || '', reg.member_id)"
               >
                 {{ t('common.remove') }}
               </Button>
@@ -1480,9 +1429,7 @@ onUnmounted(() => {
                     :icon="Trash2"
                     :label="t('session.removeRegistrationTooltip')"
                     :title="t('session.removeRegistrationTooltip')"
-                    @click="
-                      removeRegistration(reg.id, reg.member?.display_name || '', reg.member_id)
-                    "
+                    @click="removeRegistration(reg.member?.display_name || '', reg.member_id)"
                   />
                 </td>
                 <td v-if="isSessionEditable" class="px-3 py-4 whitespace-nowrap text-center">
@@ -1527,7 +1474,15 @@ onUnmounted(() => {
           :suffix="`(${t('session.live')})`"
         />
         <div v-if="session.status !== 'waiting_for_payment' && session.status !== 'done'">
-          <div v-if="costs.length === 0" class="p-6 text-sm text-fg-muted md:hidden">
+          <div
+            v-if="costsHidden"
+            data-testid="costs-hidden"
+            class="p-6 text-sm text-fg-muted"
+            role="note"
+          >
+            {{ t('session.costsHiddenHint') }}
+          </div>
+          <div v-else-if="costs.length === 0" class="p-6 text-sm text-fg-muted md:hidden">
             {{ t('session.liveCostsEmpty') }}
           </div>
           <div v-else class="flex flex-col gap-4 p-4 md:hidden">
@@ -1665,7 +1620,7 @@ onUnmounted(() => {
             </article>
           </div>
 
-          <div class="hidden overflow-x-auto md:block">
+          <div v-if="!costsHidden" class="hidden overflow-x-auto md:block">
             <table class="min-w-full">
               <thead>
                 <tr>
