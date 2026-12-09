@@ -66,12 +66,19 @@ export const useAuthStore = defineStore('auth', () => {
 
     // Register the auth state listener only once and store the subscription
     if (!authSubscription) {
-      const { data } = supabase.auth.onAuthStateChange(async (_event, session) => {
-        user.value = session?.user ?? null
-        if (user.value) {
-          await fetchProfile(user.value.id)
-        } else {
+      // auth-js awaits this callback while it holds its internal lock, and every supabase request needs
+      // that lock (getSession in fetchWithAuth). So never await, or synchronously start, a supabase
+      // call here: after a token refresh (the tab sat in the background) it queues behind this very
+      // callback and every later request hangs until a reload. Update state now, fetch the profile after
+      // the callback returns.
+      const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+        const nextUser = session?.user ?? null
+        const userChanged = nextUser?.id !== user.value?.id
+        user.value = nextUser
+        if (!nextUser) {
           profile.value = null
+        } else if (userChanged || !profile.value) {
+          setTimeout(() => void fetchProfile(nextUser.id), 0)
         }
       })
       authSubscription = data.subscription
