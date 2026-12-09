@@ -14,15 +14,33 @@ const props = withDefaults(
   { shape: 'Line', class: '' },
 )
 
-const SHAPES: Record<SkeletonShape, string> = {
-  Line: 'h-4 w-full rounded-sm',
-  Block: 'h-16 w-full rounded-xl',
-  Circle: 'size-10 rounded-full',
-  Pill: 'h-11 w-28 rounded-full',
+// Radius per shape. Default width/height apply only when the caller did not size that axis itself:
+// two competing Tailwind width utilities on one element resolve by stylesheet order, not by "the last one".
+const RADIUS: Record<SkeletonShape, string> = {
+  Line: 'rounded-sm',
+  Block: 'rounded-xl',
+  Circle: 'rounded-full',
+  Pill: 'rounded-full',
 }
+const DEFAULT_W: Record<SkeletonShape, string> = {
+  Line: 'w-full',
+  Block: 'w-full',
+  Circle: '',
+  Pill: 'w-28',
+}
+const DEFAULT_H: Record<SkeletonShape, string> = {
+  Line: 'h-4',
+  Block: 'h-16',
+  Circle: '',
+  Pill: 'h-11',
+}
+const hasWidth = (c: string) => /(^|\s)(w|size)-/.test(c)
+const hasHeight = (c: string) => /(^|\s)(h|size)-/.test(c)
 const classes = computed(() => [
   'block shrink-0 animate-pulse bg-surface-muted motion-reduce:animate-none',
-  SHAPES[props.shape],
+  RADIUS[props.shape],
+  !hasWidth(props.class) && (props.shape === 'Circle' ? 'size-10' : DEFAULT_W[props.shape]),
+  !hasHeight(props.class) && props.shape !== 'Circle' && DEFAULT_H[props.shape],
   props.class,
 ])
 </script>

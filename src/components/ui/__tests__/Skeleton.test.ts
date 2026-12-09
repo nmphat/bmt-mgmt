@@ -18,6 +18,18 @@ describe('Skeleton', () => {
     const w = mount(Skeleton, { props: { shape: 'Line', class: 'w-1/2' } })
     expect(w.classes()).toContain('w-1/2')
   })
+
+  it('a caller-sized axis drops the default for that axis (no competing w-full / w-24)', () => {
+    const w = mount(Skeleton, { props: { shape: 'Block', class: 'h-11 w-24' } })
+    expect(w.classes()).toContain('w-24')
+    expect(w.classes()).not.toContain('w-full')
+    expect(w.classes()).not.toContain('h-16')
+    const onlyH = mount(Skeleton, { props: { shape: 'Block', class: 'h-10' } })
+    expect(onlyH.classes()).toContain('w-full')
+    expect(onlyH.classes()).not.toContain('h-16')
+    const size = mount(Skeleton, { props: { shape: 'Block', class: 'size-6' } })
+    expect(size.classes().filter((c) => /^(w|h)-/.test(c))).toEqual([])
+  })
 })
 
 describe('SkeletonRegion', () => {

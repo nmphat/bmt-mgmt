@@ -15,20 +15,18 @@ import Skeleton from '@/components/ui/Skeleton.vue'
       </div>
       <Skeleton class="h-8 w-2/3" />
       <Skeleton class="w-1/2" />
-      <Skeleton shape="Pill" class="h-7 w-24" />
       <div class="grid gap-3 sm:grid-cols-2">
         <Skeleton shape="Block" class="h-[72px]" />
         <Skeleton shape="Block" class="h-[72px]" />
       </div>
-      <Skeleton shape="Block" class="h-11" />
     </section>
     <section
-      v-for="n in 3"
+      v-for="n in 2"
       :key="n"
       class="flex flex-col gap-4 rounded-xl border border-line-divider bg-surface-card p-4 shadow-sm md:p-6"
     >
       <Skeleton class="h-6 w-40" />
-      <Skeleton shape="Block" class="h-24" />
+      <Skeleton shape="Block" :class="n === 1 ? 'h-[420px]' : 'h-24'" />
     </section>
   </div>
 </template>
