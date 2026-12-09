@@ -38,54 +38,36 @@ const pageSize = 20
 const totalCount = ref(0)
 const hasMore = computed(() => currentPage.value * pageSize < totalCount.value)
 
+let debtRequestId = 0
+
 async function fetchDebts() {
+  // Searching while a request is in flight must not let the older answer overwrite the newer one.
+  const requestId = ++debtRequestId
+  const page = currentPage.value
   try {
     loading.value = true
     errorMessage.value = ''
-    const searchTerm = searchQuery.value.trim()
 
-    // First get count while preserving the same member-name filter as the page query.
-    let countQuery = supabase
-      .from('view_member_debt_summary')
-      .select('*', { count: 'exact', head: true })
-
-    if (searchTerm) {
-      countQuery = countQuery.ilike('display_name', `%${searchTerm}%`)
-    }
-
-    const { count, error: countError } = await countQuery
-
-    if (countError) throw countError
-    totalCount.value = count || 0
-
-    // Get data for current page
-    const from = (currentPage.value - 1) * pageSize
-    const to = from + pageSize - 1
-
-    let debtQuery = supabase
-      .from('view_member_debt_summary')
-      .select('*')
-      .order('total_debt', { ascending: false })
-
-    if (searchTerm) {
-      debtQuery = debtQuery.ilike('display_name', `%${searchTerm}%`)
-    }
-
-    const { data, error } = await debtQuery.range(from, to)
-
+    const { data, error } = await supabase.rpc('list_member_debts', {
+      p_search: searchQuery.value.trim() || null,
+      p_limit: pageSize,
+      p_offset: (page - 1) * pageSize,
+    })
     if (error) throw error
+    if (requestId !== debtRequestId) return
 
-    if (currentPage.value === 1) {
-      members.value = data || []
-    } else {
-      members.value = [...members.value, ...(data || [])]
-    }
+    const rows = (data || []) as (MemberDebtSummary & { total_count: number })[]
+    totalCount.value = rows[0] ? Number(rows[0].total_count) : 0
+    members.value = page === 1 ? rows : [...members.value, ...rows]
   } catch (error) {
+    if (requestId !== debtRequestId) return
     console.error('Error fetching debts:', error)
+    // A failed "load more" must not leave the page counter ahead of the rows that are on screen.
+    if (page > 1) currentPage.value = page - 1
     errorMessage.value = t.value('debt.errorState')
     toast.error(t.value('debt.errorState'))
   } finally {
-    loading.value = false
+    if (requestId === debtRequestId) loading.value = false
   }
 }
 
@@ -110,23 +92,10 @@ async function handleGroupPay(memberIds: string[]) {
 
 async function createPaymentForMembers(memberIds: string[]) {
   try {
-    // 1. Get all unpaid snapshot IDs for these members with details
-    // We explicitly cast the response because Supabase query types can be tricky with joins
-    const { data, error } = await supabase
-      .from('session_costs_snapshot')
-      .select(
-        `
-        id,
-        final_amount,
-        paid_amount,
-        member_id,
-        members (
-          display_name
-        )
-      `,
-      )
-      .in('member_id', memberIds)
-      .neq('status', 'paid')
+    // 1. Unpaid snapshots of these members (one RPC; guests can pay too)
+    const { data, error } = await supabase.rpc('list_unpaid_snapshots', {
+      p_member_ids: memberIds,
+    })
 
     if (error) throw error
 
@@ -138,21 +107,20 @@ async function createPaymentForMembers(memberIds: string[]) {
     const snapshotIds: string[] = []
     const memberMap = new Map<string, { name: string; amount: number }>()
 
-    // Use 'any' for row to avoid complex interaction with generated types for now
-    data.forEach((row: any) => {
-      snapshotIds.push(row.id)
-      const amount = (row.final_amount || 0) - (row.paid_amount || 0)
-      const name = row.members?.display_name || 'Unknown'
-
-      if (memberMap.has(row.member_id)) {
-        const current = memberMap.get(row.member_id)!
-        current.amount += amount
-      } else {
-        memberMap.set(row.member_id, { name, amount })
-      }
+    ;(
+      data as {
+        snapshot_id: string
+        member_id: string
+        member_name: string
+        remaining_amount: number
+      }[]
+    ).forEach((row) => {
+      snapshotIds.push(row.snapshot_id)
+      const amount = Number(row.remaining_amount) || 0
+      const current = memberMap.get(row.member_id)
+      if (current) current.amount += amount
+      else memberMap.set(row.member_id, { name: row.member_name || 'Unknown', amount })
     })
-
-    console.log('Snapshot IDs:', snapshotIds)
 
     // 2. Call create_group_payment RPC
     const { data: rpcResponse, error: rpcError } = await supabase.rpc('create_group_payment', {
@@ -160,8 +128,6 @@ async function createPaymentForMembers(memberIds: string[]) {
     })
 
     if (rpcError) throw rpcError
-
-    console.log('Group Data (RPC):', rpcResponse)
 
     // 3. Construct full GroupPaymentData
     const groupData: GroupPaymentData = {

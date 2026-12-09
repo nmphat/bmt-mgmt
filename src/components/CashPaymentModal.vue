@@ -77,12 +77,9 @@ watch(
 async function fetchSnapshots() {
   loadingSnapshots.value = true
   try {
-    const { data, error } = await supabase
-      .from('view_member_session_details')
-      .select('snapshot_id, session_title, start_time, remaining_amount')
-      .eq('member_id', props.memberId)
-      .gt('remaining_amount', 0)
-      .order('start_time', { ascending: true })
+    const { data, error } = await supabase.rpc('list_unpaid_snapshots', {
+      p_member_ids: [props.memberId],
+    })
 
     if (error) throw error
     snapshots.value = (data as UnpaidSnapshot[]) || []

@@ -125,3 +125,12 @@ GRANT  EXECUTE ON FUNCTION public.get_my_profile() TO authenticated;
 
 REVOKE EXECUTE ON FUNCTION public.get_member_detail(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.get_member_detail(uuid) TO anon, authenticated;
+
+REVOKE EXECUTE ON FUNCTION public.list_member_debts(text,int,int) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.get_member_debt(uuid) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.list_unpaid_snapshots(uuid[]) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.get_snapshots_payment_status(uuid[],text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.list_member_debts(text,int,int) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_member_debt(uuid) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.list_unpaid_snapshots(uuid[]) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_snapshots_payment_status(uuid[],text) TO anon, authenticated;

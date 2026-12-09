@@ -7,36 +7,22 @@ import { useLangStore } from '@/stores/lang'
 const h = vi.hoisted(() => ({
   rows: [] as any[],
   fetchError: null as any,
-  fresh: {} as Record<string, any>,
   rpcError: {} as Record<string, any>,
-  chains: [] as { table: string; calls: { m: string; args: any[] }[] }[],
+  listCalls: [] as any[],
   rpc: vi.fn(),
   toast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() },
 }))
 
 vi.mock('@/lib/supabase', () => ({
   supabase: {
-    from: vi.fn((table: string) => {
-      const record = { table, calls: [] as { m: string; args: any[] }[] }
-      h.chains.push(record)
-      const builder: any = {}
-      for (const method of ['select', 'eq', 'gt', 'order', 'single']) {
-        builder[method] = vi.fn((...args: any[]) => {
-          record.calls.push({ m: method, args })
-          return builder
-        })
+    rpc: (...args: any[]) => {
+      // The unpaid-snapshot read is answered from `rows`; everything else goes to the recorded `h.rpc`.
+      if (args[0] === 'list_unpaid_snapshots') {
+        h.listCalls.push(args)
+        return Promise.resolve({ data: h.fetchError ? null : h.rows, error: h.fetchError })
       }
-      builder.then = (resolve: any, reject: any) => {
-        const id = record.calls.find((c) => c.m === 'eq' && c.args[0] === 'id')?.args[1]
-        const result =
-          table === 'view_member_session_details'
-            ? { data: h.fetchError ? null : h.rows, error: h.fetchError }
-            : { data: h.fresh[id], error: null }
-        return Promise.resolve(result).then(resolve, reject)
-      }
-      return builder
-    }),
-    rpc: (...args: any[]) => h.rpc(...args),
+      return h.rpc(...args)
+    },
   },
 }))
 vi.mock('vue-toastification', () => ({ useToast: () => h.toast }))
@@ -79,7 +65,7 @@ beforeEach(() => {
     a: { paid_amount: 0, final_amount: 50000 },
     b: { paid_amount: 0, final_amount: 30000 },
   }
-  h.chains = []
+  h.listCalls = []
   h.rpc.mockReset()
   h.rpc.mockResolvedValue({ error: null })
   vi.clearAllMocks()
@@ -94,7 +80,7 @@ describe('CashPaymentModal (I/O matrix)', () => {
     expect(w.html()).toBe('<!--v-if-->')
   })
 
-  it('fetch: exact query and Spinner Success while loading', async () => {
+  it('fetch: list_unpaid_snapshots call and Spinner Success while loading', async () => {
     setActivePinia(createPinia())
     const w = mount(CashPaymentModal, {
       props: { show: true, memberId: 'm1', memberName: 'An', totalDebt: 80000 },
@@ -104,17 +90,7 @@ describe('CashPaymentModal (I/O matrix)', () => {
     expect(w.get('[data-ds="Cash Payment Body"]').attributes('data-ds-step')).toBe('Loading')
     expect(spinner.attributes('data-ds-size')).toBe('32')
     await flushPromises()
-    expect(h.chains).toEqual([
-      {
-        table: 'view_member_session_details',
-        calls: [
-          { m: 'select', args: ['snapshot_id, session_title, start_time, remaining_amount'] },
-          { m: 'eq', args: ['member_id', 'm1'] },
-          { m: 'gt', args: ['remaining_amount', 0] },
-          { m: 'order', args: ['start_time', { ascending: true }] },
-        ],
-      },
-    ])
+    expect(h.listCalls).toEqual([['list_unpaid_snapshots', { p_member_ids: ['m1'] }]])
     expect(w.find('[data-ds="Spinner"]').exists()).toBe(false)
   })
 
@@ -174,10 +150,10 @@ describe('CashPaymentModal (I/O matrix)', () => {
     expect(back.find('svg.lucide-arrow-left').exists()).toBe(true)
     expect(back.find('svg.lucide-triangle-alert').exists()).toBe(false)
     expect(back.text()).toBe(t('common.back'))
-    h.chains = []
+    h.listCalls = []
     await confirm.trigger('click')
     await flushPromises()
-    expect(h.chains).toEqual([])
+    expect(h.listCalls).toEqual([])
     expect(h.rpc.mock.calls).toEqual([
       [
         'add_cash_payment_for_member',

@@ -16,16 +16,9 @@ const h = vi.hoisted(() => ({
   debt: null as unknown as Promise<{ data: unknown }>,
 }))
 
-vi.mock('@/lib/supabase', () => {
-  const builder: any = {
-    select: () => builder,
-    eq: () => builder,
-    single: () => h.debt,
-  }
-  return {
-    supabase: { from: vi.fn(() => builder), auth: { signOut: vi.fn() } },
-  }
-})
+vi.mock('@/lib/supabase', () => ({
+  supabase: { rpc: vi.fn(() => h.debt), auth: { signOut: vi.fn() } },
+}))
 
 type Who = 'guest' | 'admin' | 'member'
 
@@ -55,7 +48,7 @@ const debtCard = (w: W) => w.findAll('[data-ds="Section Header"]')[0]!.element.p
 
 describe('ProfileView (I/O matrix)', () => {
   beforeEach(() => {
-    h.debt = Promise.resolve({ data: { total_debt: 0, unpaid_session_count: 0 } })
+    h.debt = Promise.resolve({ data: [{ total_debt: 0, unpaid_session_count: 0 }] })
   })
   afterEach(() => vi.restoreAllMocks())
 
@@ -109,7 +102,7 @@ describe('ProfileView (I/O matrix)', () => {
   })
 
   it('debt > 0: amount in text-fg-danger, unpaidSessions, history link to /member/<id>', async () => {
-    h.debt = Promise.resolve({ data: { total_debt: 120000, unpaid_session_count: 3 } })
+    h.debt = Promise.resolve({ data: [{ total_debt: 120000, unpaid_session_count: 3 }] })
     const { w } = await mountProfile('member')
     const card = debtCard(w)
     const amount = w.findAll('div.text-xl').find((d) => d.text() === formatCurrency(120000))!

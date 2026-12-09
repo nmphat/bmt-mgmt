@@ -38,10 +38,7 @@ async function fetchMyDebt() {
 
   try {
     loadingDebt.value = true
-    const { data, error } = await supabase
-      .from('view_member_debt_summary')
-      .select('total_debt')
-      .eq('member_id', profileId)
+    const { data, error } = await supabase.rpc('get_member_debt', { p_member_id: profileId })
 
     if (error) {
       console.warn('Error fetching debt:', error)
@@ -53,7 +50,7 @@ async function fetchMyDebt() {
       authStore.profile?.id === profileId &&
       authStore.isAuthenticated
     ) {
-      myDebt.value = data?.[0]?.total_debt || 0
+      myDebt.value = Number(data?.[0]?.total_debt) || 0
     }
   } catch (e) {
     console.error('Exception fetching debt:', e)

@@ -27,14 +27,11 @@ async function fetchDebt() {
   if (!authStore.profile?.id) return
   debtLoading.value = true
   try {
-    const { data } = await supabase
-      .from('view_member_debt_summary')
-      .select('total_debt, unpaid_session_count')
-      .eq('member_id', authStore.profile.id)
-      .single()
-    if (data) {
-      myDebt.value = data.total_debt ?? 0
-      unpaidCount.value = data.unpaid_session_count ?? 0
+    const { data } = await supabase.rpc('get_member_debt', { p_member_id: authStore.profile.id })
+    const row = (data as { total_debt: number; unpaid_session_count: number }[] | null)?.[0]
+    if (row) {
+      myDebt.value = Number(row.total_debt) || 0
+      unpaidCount.value = Number(row.unpaid_session_count) || 0
     }
   } finally {
     debtLoading.value = false

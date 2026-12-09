@@ -118,14 +118,10 @@ async function checkPaymentStatus(): Promise<boolean> {
   try {
     if (props.groupData) {
       const snapshotIds = Array.from(new Set(props.groupData.snapshot_ids ?? []))
-      const query = supabase
-        .from('session_costs_snapshot')
-        .select('id, paid_amount, final_amount, status')
-
-      const { data, error } =
-        snapshotIds.length > 0
-          ? await query.in('id', snapshotIds)
-          : await query.eq('payment_code', props.groupData.group_code)
+      const { data, error } = await supabase.rpc('get_snapshots_payment_status', {
+        p_snapshot_ids: snapshotIds.length > 0 ? snapshotIds : null,
+        p_payment_code: snapshotIds.length > 0 ? null : props.groupData.group_code,
+      })
 
       if (error) {
         console.error('Error checking group payment status:', error)
@@ -138,18 +134,18 @@ async function checkPaymentStatus(): Promise<boolean> {
       return data.every(isSnapshotPaid)
     } else if (props.snapshot) {
       // For single payment, check the specific snapshot
-      const { data, error } = await supabase
-        .from('session_costs_snapshot')
-        .select('paid_amount, final_amount, status')
-        .eq('id', props.snapshot.id)
-        .single()
+      const { data, error } = await supabase.rpc('get_snapshots_payment_status', {
+        p_snapshot_ids: [props.snapshot.id],
+        p_payment_code: null,
+      })
 
       if (error) {
         console.error('Error checking payment status:', error)
         return false
       }
 
-      return data ? isSnapshotPaid(data) : false
+      const row = data?.[0]
+      return row ? isSnapshotPaid(row) : false
     }
     return false
   } catch (error) {

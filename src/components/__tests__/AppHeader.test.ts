@@ -6,26 +6,17 @@ import AppHeader from '@/components/AppHeader.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useLangStore } from '@/stores/lang'
 
-// One Supabase chain builder per `from()` call; the record keeps the chain for exact payload assertions.
+// RPC mock: every call resolves with `h.result`; `calls` keeps the function and arguments for exact assertions.
 const h = vi.hoisted(() => ({
   result: { data: null, error: null } as any,
-  chains: [] as { table: string; calls: { m: string; args: any[] }[] }[],
+  calls: [] as { fn: string; args: any }[],
 }))
 
 vi.mock('@/lib/supabase', () => ({
   supabase: {
-    from: vi.fn((table: string) => {
-      const record = { table, calls: [] as { m: string; args: any[] }[] }
-      h.chains.push(record)
-      const builder: any = {}
-      for (const method of ['select', 'eq']) {
-        builder[method] = vi.fn((...args: any[]) => {
-          record.calls.push({ m: method, args })
-          return builder
-        })
-      }
-      builder.then = (resolve: any) => resolve(h.result)
-      return builder
+    rpc: vi.fn((fn: string, args: any) => {
+      h.calls.push({ fn, args })
+      return Promise.resolve(h.result)
     }),
     auth: { signOut: vi.fn(async () => ({ error: null })) },
   },
@@ -75,7 +66,7 @@ describe('AppHeader (I/O matrix)', () => {
 
   beforeEach(() => {
     h.result = { data: null, error: null }
-    h.chains = []
+    h.calls = []
   })
   afterEach(() => vi.restoreAllMocks())
 
@@ -115,23 +106,15 @@ describe('AppHeader (I/O matrix)', () => {
     expect(w.get('nav').attributes('aria-label')).toBe(t('shell.primaryNav'))
     expect(w.find('[data-ds="Debt Chip"]').exists()).toBe(false)
     expect(w.find('[data-ds="User Menu Trigger"]').exists()).toBe(false)
-    expect(h.chains).toEqual([])
+    expect(h.calls).toEqual([])
   })
 
   // Row: Header signed in
-  it('signed in with debt: Debt Chip Debt with debt.prefix and the amount; exact debt query', async () => {
+  it('signed in with debt: Debt Chip Debt with debt.prefix and the amount; get_member_debt call', async () => {
     h.result = { data: [{ total_debt: 54000 }], error: null }
     const { w } = await mountHeader('member')
     expect(w.get('header').attributes('data-ds-auth')).toBe('Signed In')
-    expect(h.chains).toEqual([
-      {
-        table: 'view_member_debt_summary',
-        calls: [
-          { m: 'select', args: ['total_debt'] },
-          { m: 'eq', args: ['member_id', 'm1'] },
-        ],
-      },
-    ])
+    expect(h.calls).toEqual([{ fn: 'get_member_debt', args: { p_member_id: 'm1' } }])
     const chip = w.get('[data-ds="Debt Chip"]')
     expect(chip.attributes('data-ds-state')).toBe('Debt')
     expect(chip.classes()).toEqual(expect.arrayContaining(['h-11', 'bg-status-danger-subtle']))
