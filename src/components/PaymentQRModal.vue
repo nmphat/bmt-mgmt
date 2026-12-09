@@ -1,19 +1,22 @@
 <script setup lang="ts">
 import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
-import { Copy, Check, Download, ChevronDown } from 'lucide-vue-next'
+import { Copy, Check, Download } from 'lucide-vue-next'
 import type { CostSnapshot, GroupPaymentData } from '@/types'
 import { useLangStore } from '@/stores/lang'
 import { useBankConfigStore } from '@/stores/bankConfig'
 import { qrPngBlob, vietQrImageUrl } from '@/utils/vietqr'
-import { useBankApps, isMobileDevice } from '@/composables/useBankApps'
-import { buildBankDeeplink, type BankApp } from '@/utils/bankDeeplink'
+import {
+  AUTOFILL_APPS,
+  buildBankDeeplink,
+  isMobileDevice,
+  type BankApp,
+} from '@/utils/bankDeeplink'
 import { supabase } from '@/lib/supabase'
 import { useToast } from 'vue-toastification'
 import { useModalA11y } from '@/composables/useModalA11y'
 import ModalPanel from '@/components/ui/ModalPanel.vue'
 import ModalHeader from '@/components/ui/ModalHeader.vue'
 import ModalFooter from '@/components/ui/ModalFooter.vue'
-import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Alert from '@/components/ui/Alert.vue'
 
@@ -127,15 +130,8 @@ async function saveQr() {
 
 // Open the payer's banking app (mobile). Only some apps prefill the transfer (see utils/bankDeeplink); the others just
 // open, so the transfer content is copied first. The <a> navigation stays inside the tap: the copy is not awaited.
-const isMobile = isMobileDevice()
-const { autofill, others } = useBankApps()
-const showMoreApps = ref(false)
 const showApps = computed(
-  () =>
-    isMobile &&
-    !!bankConfigStore.activeBank &&
-    remainingAmount.value > 0 &&
-    (autofill.value.length > 0 || others.value.length > 0),
+  () => isMobileDevice() && !!bankConfigStore.activeBank && remainingAmount.value > 0,
 )
 // Only the code goes into the deeplink note (bank apps accept plain text); the QR still carries "code + name".
 const paymentCode = computed(() =>
@@ -153,9 +149,6 @@ function deeplinkFor(app: BankApp) {
     returnUrl: window.location.href, // after paying the bank app brings the user back to this page
   })
 }
-function onAppClick() {
-  void copyPaymentCode()
-}
 
 const formatCurrency = (value: number) => {
   return new Intl.NumberFormat(langStore.currentLang === 'vi' ? 'vi-VN' : 'en-US', {
@@ -165,11 +158,6 @@ const formatCurrency = (value: number) => {
   }).format(value)
 }
 
-const groupInstructionParts = computed(() =>
-  t
-    .value('payment.groupInstructions', { count: groupMemberCount.value, code: '{code}' })
-    .split('{code}'),
-)
 const groupMemberCount = computed(() => {
   if (!props.groupData) return 0
   // Fallback to members.length if member_count is missing from RPC response
@@ -337,7 +325,7 @@ onUnmounted(() => {
         @click="handleClose"
       ></div>
 
-      <ModalPanel width="lg">
+      <ModalPanel width="lg" full-on-mobile>
         <template #header>
           <ModalHeader
             title-id="modal-title"
@@ -382,19 +370,6 @@ onUnmounted(() => {
 
           <!-- Pending State -->
           <template v-else>
-            <div
-              data-ds="Amount Panel"
-              data-ds-tone="Brand"
-              class="flex w-full flex-col items-center gap-1 rounded-xl border border-line-brand-muted bg-surface-brand-subtle p-4"
-            >
-              <span class="text-sm font-bold text-fg-brand-strong">{{
-                t('payment.amountToPay')
-              }}</span>
-              <span class="text-3xl font-bold text-fg-brand-strong tabular-nums">{{
-                formatCurrency(remainingAmount)
-              }}</span>
-            </div>
-
             <Alert
               v-if="!qrUrl && bankConfigStore.loaded"
               tone="Warning"
@@ -405,136 +380,71 @@ onUnmounted(() => {
             >
               {{ t('payment.noBankConfigured') }}
             </Alert>
-            <div
-              v-else
-              data-ds="QR Image"
-              data-ds-style="Dashed"
-              class="rounded-xl border-2 border-dashed border-line-divider bg-surface-card p-2 shadow-sm"
-            >
-              <img
-                :src="qrUrl"
-                :alt="
-                  props.groupData
-                    ? t('payment.groupPaymentFor', { count: groupMemberCount })
-                    : t('payment.paymentFor', { name: memberName })
-                "
-                class="h-64 w-64 max-w-full object-contain"
-              />
-            </div>
 
-            <div
-              data-ds="Transfer Code Card"
-              data-ds-style="Modal"
-              :data-ds-state="copied ? 'Copied' : 'Default'"
-              class="flex w-full flex-col gap-2 rounded-xl border border-line-brand-muted bg-surface-brand-subtle p-4"
-            >
-              <div class="flex items-center justify-between gap-3">
-                <span class="text-sm font-bold text-fg-brand-strong">{{
-                  t('payment.transferContent')
-                }}</span>
-                <button
-                  type="button"
-                  data-ds="Copy Button"
-                  :data-ds-state="copied ? 'Copied' : 'Default'"
-                  class="inline-flex h-control-md items-center gap-1 rounded-control px-3 text-sm font-bold text-fg-brand transition hover:bg-surface-brand-muted hover:text-fg-brand-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-focus"
-                  :aria-label="t('payment.copyCode')"
-                  @click="copyPaymentCode"
-                >
-                  <template v-if="!copied">
-                    <Copy class="size-4" /> {{ t('payment.copyCode') }}
-                  </template>
-                  <template v-else>
-                    <Check class="size-4 text-fg-success" /> {{ t('payment.copied') }}
-                  </template>
-                </button>
+            <!-- Amount + a modest QR side by side, so the rest fits on the first screen -->
+            <div v-else class="flex w-full items-center gap-4">
+              <div
+                data-ds="QR Image"
+                data-ds-style="Dashed"
+                class="shrink-0 rounded-xl border-2 border-dashed border-line-divider bg-surface-card p-1 shadow-sm"
+              >
+                <img
+                  :src="qrUrl"
+                  :alt="
+                    props.groupData
+                      ? t('payment.groupPaymentFor', { count: groupMemberCount })
+                      : t('payment.paymentFor', { name: memberName })
+                  "
+                  class="size-40 object-contain sm:size-44"
+                />
               </div>
-              <p class="break-all font-mono text-xl font-bold text-fg-brand-deep">
-                {{ paymentInfo }}
-              </p>
-              <p class="text-sm italic text-fg-brand-strong">
-                <template v-if="props.groupData">
-                  <span
-                    >{{ groupInstructionParts[0] }}<strong>{{ props.groupData.group_code }}</strong
-                    >{{ groupInstructionParts[1] }}</span
-                  >
-                </template>
-                <template v-else>
-                  {{ t('payment.keepCodeNote') }}
-                </template>
-              </p>
+              <div class="flex min-w-0 flex-1 flex-col gap-3">
+                <div
+                  data-ds="Amount Panel"
+                  data-ds-tone="Brand"
+                  class="flex flex-col gap-0.5 rounded-xl border border-line-brand-muted bg-surface-brand-subtle p-3"
+                >
+                  <span class="text-xs font-bold text-fg-brand-strong">{{
+                    t('payment.amountToPay')
+                  }}</span>
+                  <span class="text-2xl font-bold text-fg-brand-strong tabular-nums">{{
+                    formatCurrency(remainingAmount)
+                  }}</span>
+                </div>
+                <Button
+                  v-if="qrUrl"
+                  size="Default"
+                  variant="Outline Brand"
+                  data-testid="save-qr"
+                  class="w-full"
+                  :leading-icon="Download"
+                  :loading="isSaving"
+                  :disabled="isSaving"
+                  @click="saveQr"
+                >
+                  {{ t('payment.saveQr') }}
+                </Button>
+              </div>
             </div>
 
-            <!-- Open the banking app (mobile) -->
-            <div v-if="showApps" data-testid="pay-bank-apps" class="flex w-full flex-col gap-3">
+            <!-- Quick transfer: the 5 apps that prefill the transfer (mobile) -->
+            <div v-if="showApps" data-testid="pay-bank-apps" class="flex w-full flex-col gap-2">
               <p class="text-center text-xs font-bold uppercase tracking-widest text-fg-disabled">
                 {{ t('payment.openBankApp') }}
               </p>
-              <div class="grid grid-cols-3 gap-2">
+              <div class="grid grid-cols-5 gap-2">
                 <a
-                  v-for="app in autofill"
+                  v-for="app in AUTOFILL_APPS"
                   :key="app.appId"
                   :href="deeplinkFor(app)"
-                  data-testid="bank-app-autofill"
-                  class="relative flex flex-col items-center gap-1 rounded-xl border-2 border-line-brand-muted bg-surface-brand-subtle p-2 pt-4 transition active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-focus"
-                  @click="onAppClick"
+                  data-testid="bank-app"
+                  :aria-label="app.name"
+                  class="flex h-12 items-center justify-center overflow-hidden rounded-xl border border-line-divider bg-surface-card transition active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-focus"
                 >
-                  <Badge size="Small" tone="Brand" class="absolute -top-2">
-                    {{ t('payment.autofillBadge') }}
-                  </Badge>
-                  <img :src="app.appLogo" :alt="app.appName" class="size-10 object-contain" />
-                  <span class="text-center text-[11px] font-bold leading-tight text-fg-primary">
-                    {{ app.appName }}
-                  </span>
+                  <img :src="app.logo" :alt="app.name" class="w-full scale-125 object-contain" />
                 </a>
               </div>
-              <button
-                v-if="others.length"
-                type="button"
-                data-testid="bank-apps-more"
-                class="flex items-center justify-center gap-1 rounded-control text-sm font-bold text-fg-muted transition-colors hover:text-fg-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-focus"
-                :aria-expanded="showMoreApps"
-                @click="showMoreApps = !showMoreApps"
-              >
-                {{ t('payment.moreBanks') }}
-                <ChevronDown
-                  aria-hidden="true"
-                  class="size-4 transition-transform"
-                  :class="{ 'rotate-180': showMoreApps }"
-                />
-              </button>
-              <template v-if="showMoreApps">
-                <div class="grid grid-cols-4 gap-2">
-                  <a
-                    v-for="app in others"
-                    :key="app.appId"
-                    :href="deeplinkFor(app)"
-                    data-testid="bank-app-other"
-                    class="flex flex-col items-center gap-1 rounded-xl border border-line-divider bg-surface-card p-2 transition active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-focus"
-                    @click="onAppClick"
-                  >
-                    <img :src="app.appLogo" :alt="app.appName" class="size-8 object-contain" />
-                    <span class="text-center text-[10px] leading-tight text-fg-secondary">
-                      {{ app.appName }}
-                    </span>
-                  </a>
-                </div>
-                <p class="text-center text-xs text-fg-muted">{{ t('payment.otherAppHint') }}</p>
-              </template>
             </div>
-
-            <Button
-              v-if="qrUrl"
-              size="Default"
-              variant="Outline Brand"
-              data-testid="save-qr"
-              class="w-full"
-              :leading-icon="Download"
-              :loading="isSaving"
-              :disabled="isSaving"
-              @click="saveQr"
-            >
-              {{ t('payment.saveQr') }}
-            </Button>
 
             <!-- Manual transfer -->
             <div
@@ -547,7 +457,7 @@ onUnmounted(() => {
               >
                 {{ t('payment.bankInfo') }}
               </p>
-              <div class="flex items-center justify-between gap-3 px-4 py-3">
+              <div class="flex items-center justify-between gap-3 px-4 py-2.5">
                 <span class="text-sm text-fg-muted">{{ t('payment.bank') }}</span>
                 <span class="font-bold text-fg-primary">{{
                   bankConfigStore.activeBank.bank_id
@@ -556,7 +466,7 @@ onUnmounted(() => {
               <button
                 type="button"
                 data-testid="copy-account"
-                class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-line-focus"
+                class="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-line-focus"
                 @click="copyAccountNumber"
               >
                 <span class="text-sm text-fg-muted">{{ t('payment.accountNumber') }}</span>
@@ -566,12 +476,31 @@ onUnmounted(() => {
                   <Copy v-else aria-hidden="true" class="size-4 text-fg-brand" />
                 </span>
               </button>
-              <div class="flex items-center justify-between gap-3 px-4 py-3">
+              <div class="flex items-center justify-between gap-3 px-4 py-2.5">
                 <span class="text-sm text-fg-muted">{{ t('payment.accountName') }}</span>
                 <span class="text-right font-bold text-fg-primary">
                   {{ bankConfigStore.activeBank.account_name }}
                 </span>
               </div>
+              <button
+                type="button"
+                data-testid="copy-code"
+                data-ds="Transfer Code Card"
+                data-ds-style="Modal"
+                :data-ds-state="copied ? 'Copied' : 'Default'"
+                class="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-line-focus"
+                :aria-label="t('payment.copyCode')"
+                @click="copyPaymentCode"
+              >
+                <span class="text-sm text-fg-muted">{{ t('payment.transferContent') }}</span>
+                <span
+                  class="flex items-center gap-2 break-all text-right font-mono font-bold text-fg-brand-deep"
+                >
+                  {{ paymentInfo }}
+                  <Check v-if="copied" aria-hidden="true" class="size-4 shrink-0 text-fg-success" />
+                  <Copy v-else aria-hidden="true" class="size-4 shrink-0 text-fg-brand" />
+                </span>
+              </button>
             </div>
 
             <!-- Group Members Breakdown -->
