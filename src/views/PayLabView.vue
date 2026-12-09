@@ -43,6 +43,35 @@ function deeplink(appId: string) {
   return `https://dl.vietqr.io/pay?${p.join('&')}`
 }
 
+// A/B variants for MB: find which URL shape triggers autofill.
+const mbVariants = computed(() => {
+  const acc = activeBank.value.account_number
+  const bank = bankCode.value
+  const ret = `${location.origin}/pay-lab`
+  const tn = code.value
+  const am = amount.value
+  const base = 'https://dl.vietqr.io/pay?app=mb'
+  return [
+    {
+      label: 'A. Mẫu doc nguyên bản (2000@mb, tn mẫu)',
+      href: `${base}&am=2000&tn=tra+tien+tra+sua+cho+bo&ba=2000@mb&url=https://www.vietqr.io/deeplink`,
+    },
+    {
+      label: `B. Dữ liệu của mình + url (không bn)`,
+      href: `${base}&am=${am}&tn=${tn}&ba=${acc}@${bank}&url=${ret}`,
+    },
+    {
+      label: `C. B + bn (encode)`,
+      href: `${base}&am=${am}&tn=${tn}&ba=${acc}@${bank}&bn=${encodeURIComponent(activeBank.value.account_name)}&url=${ret}`,
+    },
+    {
+      label: `D. B nhưng ba=...@mb (thử mã bank khác)`,
+      href: `${base}&am=${am}&tn=${tn}&ba=${acc}@mb&url=${ret}`,
+    },
+    { label: `E. Cũ (không url, có bn)`, href: deeplink('mb') },
+  ]
+})
+
 async function copy(text: string) {
   try {
     await navigator.clipboard.writeText(text)
@@ -136,6 +165,19 @@ const wallets = [
             {{ AUTOFILL_APPS.has(app.appId) ? '⭐ ' : '' }}{{ app.appName }}
           </span>
         </button>
+      </div>
+
+      <h2 class="mt-6 font-bold">Debug autofill MB (bấm từng link)</h2>
+      <div class="flex flex-col gap-2 mt-2">
+        <template v-for="v in mbVariants" :key="v.label">
+          <a
+            :href="v.href"
+            class="py-2 px-3 rounded-xl border border-gray-300 bg-white dark:border-gray-600 dark:bg-gray-800 font-bold"
+            @click="note('click ' + v.label + ' ' + v.href)"
+            >{{ v.label }}</a
+          >
+          <code class="text-[10px] break-all text-gray-500 dark:text-gray-400">{{ v.href }}</code>
+        </template>
       </div>
 
       <h2 class="mt-6 font-bold">Ví điện tử (chưa kiểm chứng, có thể chỉ mở app)</h2>
