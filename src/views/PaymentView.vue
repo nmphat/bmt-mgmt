@@ -5,6 +5,7 @@ import { Share2, Copy, Check, Loader2, ArrowLeft } from 'lucide-vue-next'
 import { formatCurrency } from '@/utils/formatters'
 import { useLangStore } from '@/stores/lang'
 import { useBankConfigStore } from '@/stores/bankConfig'
+import { qrPngBlob, vietQrImageUrl } from '@/utils/vietqr'
 import { ref } from 'vue'
 import { useToast } from 'vue-toastification'
 import Button from '@/components/ui/Button.vue'
@@ -44,8 +45,7 @@ onMounted(async () => {
 const qrUrl = computed(() => {
   const bank = bankStore.activeBank
   if (!bank) return ''
-  const addInfo = encodeURIComponent(`${code.value}`)
-  return `https://img.vietqr.io/image/${bank.bank_id}-${bank.account_number}-${bank.template}.png?amount=${amount.value}&addInfo=${addInfo}`
+  return vietQrImageUrl(bank, amount.value, code.value)
 })
 const noBank = computed(() => bankStore.loaded && !bankStore.activeBank)
 
@@ -72,9 +72,15 @@ const sharePayment = async () => {
   })
 
   try {
-    const response = await fetch(qrUrl.value)
-    const blob = await response.blob()
-    const file = new File([blob], `badminton_qr_${code.value}.png`, { type: 'image/png' })
+    // The QR image is a nice-to-have: if it cannot be turned into a PNG the link and text are still shared.
+    let file: File | null = null
+    try {
+      file = new File([await qrPngBlob(qrUrl.value)], `badminton_qr_${code.value}.png`, {
+        type: 'image/png',
+      })
+    } catch (imageError) {
+      console.error('QR image unavailable, sharing the link only:', imageError)
+    }
 
     if (navigator.share) {
       const shareData: any = {
@@ -83,7 +89,7 @@ const sharePayment = async () => {
         url: window.location.href,
       }
 
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
         shareData.files = [file]
       }
 

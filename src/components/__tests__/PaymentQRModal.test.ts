@@ -116,7 +116,7 @@ describe('PaymentQRModal (I/O matrix)', () => {
     expect(w.get('[data-ds="Payment QR Body"]').attributes('data-ds-state')).toBe('Pending')
     expect(norm(panel.text())).toContain(money(54000))
     expect(w.get('[data-ds="QR Image"] img').attributes('src')).toBe(
-      'https://img.vietqr.io/image/TPB-123-compact2.png?amount=54000&addInfo=CL8F3A21%20An',
+      'https://img.vietqr.io/image/TPB-123-compact2.svg?amount=54000&addInfo=CL8F3A21%20An',
     )
     const card = w.get('[data-ds="Transfer Code Card"]')
     expect(card.attributes('data-ds-style')).toBe('Modal')

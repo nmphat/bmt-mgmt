@@ -84,15 +84,23 @@ describe('PaymentView (I/O matrix)', () => {
       'fetch',
       vi.fn(() => new Promise((_, reject) => (fail = reject))),
     )
+    const share = vi.fn().mockRejectedValue(new Error('share boom'))
+    vi.stubGlobal('navigator', { share, canShare: () => false })
     const w = await mountPay('/pay?code=BMT123&amount=150000')
-    const share = w.get('[data-ds="Button"]')
-    expect(share.attributes('data-ds-size')).toBe('Large')
-    expect(share.attributes('data-ds-state')).toBe('Default')
-    await share.trigger('click')
+    const shareButton = w.get('[data-ds="Button"]')
+    expect(shareButton.attributes('data-ds-size')).toBe('Large')
+    expect(shareButton.attributes('data-ds-state')).toBe('Default')
+    await shareButton.trigger('click')
     expect(w.get('[data-ds="Button"]').attributes('data-ds-state')).toBe('Loading')
     expect(w.get('[data-ds="Button"]').attributes('disabled')).toBeDefined()
     fail(new Error('boom'))
     await flushPromises()
+    // the image is optional: it is logged, the link is still handed to the share sheet (without a file)
+    expect(log).toHaveBeenCalledWith(
+      'QR image unavailable, sharing the link only:',
+      expect.any(Error),
+    )
+    expect(share).toHaveBeenCalledWith(expect.not.objectContaining({ files: expect.anything() }))
     expect(log).toHaveBeenCalledWith('Share failed:', expect.any(Error))
     expect(w.get('[data-ds="Button"]').attributes('data-ds-state')).toBe('Default')
     log.mockRestore()
