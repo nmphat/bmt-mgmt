@@ -102,6 +102,7 @@ export interface ShuttleType {
   tube_price: number
   per_tube: number
   is_active: boolean
+  sort_order?: number
 }
 
 export interface ShuttleUsageEntry {
