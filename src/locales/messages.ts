@@ -221,6 +221,9 @@ export const messages = {
     },
     member: {
       notFound: 'Không tìm thấy thành viên.',
+      searchPlaceholder: 'Tìm theo tên',
+      sortAsc: 'Tên A → Z',
+      sortDesc: 'Tên Z → A',
       detailLoadError: 'Không tải được thông tin thành viên.',
       title: 'Thành viên',
       newName: 'Thêm',
@@ -678,6 +681,9 @@ export const messages = {
     },
     member: {
       notFound: 'Member not found.',
+      searchPlaceholder: 'Search by name',
+      sortAsc: 'Name A → Z',
+      sortDesc: 'Name Z → A',
       detailLoadError: 'Could not load this member.',
       title: 'Members',
       newName: 'Add',
