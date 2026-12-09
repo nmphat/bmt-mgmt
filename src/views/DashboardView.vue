@@ -247,19 +247,21 @@ watch(
         v-show="showFilters"
         id="session-filters"
         data-testid="session-filters"
-        class="grid gap-3 rounded-xl border border-line-divider bg-surface-subtle p-3 sm:grid-cols-2 lg:grid-cols-4"
+        class="grid gap-3 rounded-xl border border-line-divider bg-surface-subtle p-3 items-start sm:grid-cols-2 lg:grid-cols-5"
       >
-        <MultiSelectCombobox
-          v-model="peopleFilter"
-          class="sm:col-span-2"
-          :options="members"
-          :label="t('dashboard.filterPeople')"
-          :search-placeholder="t('dashboard.searchPeople')"
-          :empty-text="t('dashboard.noPeople')"
-          :clear-label="t('dashboard.clear')"
-          :done-label="t('dashboard.done')"
-          :remove-label="(name: string) => t('dashboard.removePerson', { name })"
-        />
+        <div class="flex flex-col gap-1 sm:col-span-2">
+          <span class="text-xs font-bold text-fg-muted">{{ t('dashboard.filterPeople') }}</span>
+          <MultiSelectCombobox
+            v-model="peopleFilter"
+            :options="members"
+            :label="t('dashboard.anyone')"
+            :search-placeholder="t('dashboard.searchPeople')"
+            :empty-text="t('dashboard.noPeople')"
+            :clear-label="t('dashboard.clear')"
+            :done-label="t('dashboard.done')"
+            :remove-label="(name: string) => t('dashboard.removePerson', { name })"
+          />
+        </div>
         <label class="flex flex-col gap-1 text-xs font-bold text-fg-muted">
           {{ t('dashboard.dateFrom') }}
           <Input v-model="dateFrom" type="date" size="Default" data-testid="date-from" />
@@ -272,11 +274,13 @@ watch(
           v-if="dateRangeInvalid"
           role="alert"
           data-testid="date-range-error"
-          class="text-sm font-semibold text-fg-danger sm:col-span-2 lg:col-span-4"
+          class="text-sm font-semibold text-fg-danger sm:col-span-2 lg:col-span-5"
         >
           {{ t('dashboard.dateRangeInvalid') }}
         </p>
-        <label class="flex flex-col gap-1 text-xs font-bold text-fg-muted sm:col-span-2">
+        <label
+          class="flex flex-col gap-1 text-xs font-bold text-fg-muted sm:col-span-2 lg:col-span-1"
+        >
           {{ t('dashboard.sortLabel') }}
           <Select v-model="sortKey" size="Default" data-testid="sort-select">
             <option v-for="key in SORT_KEYS" :key="key" :value="key">
