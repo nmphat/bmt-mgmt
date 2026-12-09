@@ -52,6 +52,11 @@ const router = createRouter({
       component: () => import('../views/PaymentView.vue'),
     },
     {
+      path: '/pay-lab', // SPIKE
+      name: 'pay-lab',
+      component: () => import('../views/PayLabView.vue'),
+    },
+    {
       path: '/profile',
       name: 'profile',
       component: () => import('../views/ProfileView.vue'),
