@@ -125,5 +125,14 @@ CREATE TABLE IF NOT EXISTS public.shuttle_types (
   tube_price numeric NOT NULL,
   per_tube   integer NOT NULL DEFAULT 12,
   is_active  boolean NOT NULL DEFAULT true,
-  created_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now(),
+  sort_order integer NOT NULL DEFAULT 0   -- added 2026-12-09c: display / pick order
 );
+
+-- added 2026-12-09d: key/value app settings, RLS on with no policies and no grants (RPC-only: get_app_settings / set_app_setting)
+CREATE TABLE IF NOT EXISTS public.app_settings (
+  key        text PRIMARY KEY,
+  value      text NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.app_settings ENABLE ROW LEVEL SECURITY;

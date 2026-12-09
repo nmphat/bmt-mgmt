@@ -2040,3 +2040,129 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'Chỉ huỷ được buổi đang mở'; END IF;
 END;
 $function$;
+
+CREATE OR REPLACE FUNCTION public.add_cash_payment_for_member(p_member_id uuid, p_amount numeric, p_note text DEFAULT 'Tiền mặt')
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path = public, pg_temp
+AS $function$
+DECLARE
+    r RECORD;
+    v_left NUMERIC;
+    v_pay NUMERIC;
+    v_allocated NUMERIC := 0;
+    v_count INT := 0;
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM members WHERE user_id = auth.uid() AND role = 'admin') THEN
+        RAISE EXCEPTION 'Chỉ admin được thực hiện thao tác này';
+    END IF;
+    IF p_member_id IS NULL THEN
+        RAISE EXCEPTION 'p_member_id is required';
+    END IF;
+    IF p_amount IS NULL OR p_amount <= 0 THEN
+        RAISE EXCEPTION 'p_amount must be > 0';
+    END IF;
+
+    v_left := p_amount;
+
+    FOR r IN
+        SELECT scs.id, (scs.final_amount - scs.paid_amount) AS remaining
+        FROM session_costs_snapshot scs
+        JOIN sessions s ON s.id = scs.session_id AND s.deleted_at IS NULL
+        WHERE scs.member_id = p_member_id AND scs.final_amount - scs.paid_amount > 0
+        ORDER BY s.start_time ASC, scs.id ASC
+        FOR UPDATE OF scs
+    LOOP
+        EXIT WHEN v_left <= 0;
+        v_pay := LEAST(r.remaining, v_left);
+        PERFORM add_manual_payment(r.id, v_pay, p_note);
+        v_left := v_left - v_pay;
+        v_allocated := v_allocated + v_pay;
+        v_count := v_count + 1;
+    END LOOP;
+
+    RETURN jsonb_build_object('allocated', v_allocated, 'snapshots_paid', v_count, 'unallocated', v_left);
+END;
+$function$;
+
+
+
+
+
+CREATE OR REPLACE FUNCTION public.list_shuttle_types()
+ RETURNS SETOF shuttle_types
+ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
+AS $function$
+  SELECT * FROM public.shuttle_types ORDER BY sort_order ASC, name ASC;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.reorder_shuttle_types(p_ids uuid[])
+ RETURNS void
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp
+AS $function$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM members WHERE user_id = auth.uid() AND role = 'admin') THEN
+    RAISE EXCEPTION 'Chỉ admin được thực hiện thao tác này';
+  END IF;
+  IF p_ids IS NULL THEN RAISE EXCEPTION 'p_ids is required'; END IF;
+  UPDATE shuttle_types t SET sort_order = o.ord - 1
+  FROM unnest(p_ids) WITH ORDINALITY AS o(id, ord)
+  WHERE t.id = o.id;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.upsert_shuttle_type(p_id uuid, p_name text, p_tube_price numeric, p_per_tube integer, p_is_active boolean DEFAULT true)
+ RETURNS shuttle_types
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp
+AS $function$
+DECLARE v_row public.shuttle_types;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM members WHERE user_id = auth.uid() AND role = 'admin') THEN
+    RAISE EXCEPTION 'Chỉ admin được thực hiện thao tác này';
+  END IF;
+  IF p_name IS NULL OR btrim(p_name) = '' THEN RAISE EXCEPTION 'Tên loại cầu không được để trống'; END IF;
+  IF p_tube_price IS NULL OR p_tube_price < 0 THEN RAISE EXCEPTION 'Giá ống cầu không hợp lệ'; END IF;
+  IF p_per_tube IS NULL OR p_per_tube <= 0 THEN RAISE EXCEPTION 'Số quả mỗi ống phải lớn hơn 0'; END IF;
+
+  IF p_id IS NULL THEN
+    INSERT INTO shuttle_types (name, tube_price, per_tube, is_active, sort_order)
+    VALUES (btrim(p_name), p_tube_price, p_per_tube, COALESCE(p_is_active, true),
+            COALESCE((SELECT max(sort_order) + 1 FROM shuttle_types), 0))
+    RETURNING * INTO v_row;
+  ELSE
+    UPDATE shuttle_types
+       SET name = btrim(p_name), tube_price = p_tube_price, per_tube = p_per_tube, is_active = COALESCE(p_is_active, is_active)
+     WHERE id = p_id
+    RETURNING * INTO v_row;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Không tìm thấy loại cầu: %', p_id; END IF;
+  END IF;
+  RETURN v_row;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.get_app_settings()
+ RETURNS jsonb
+ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
+AS $function$
+  SELECT COALESCE(jsonb_object_agg(key, value), '{}'::jsonb) FROM public.app_settings;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.set_app_setting(p_key text, p_value text)
+ RETURNS void
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp
+AS $function$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM members WHERE user_id = auth.uid() AND role = 'admin') THEN
+    RAISE EXCEPTION 'Chỉ admin được thực hiện thao tác này';
+  END IF;
+  IF p_key IS NULL OR p_key NOT IN ('app_timezone') THEN
+    RAISE EXCEPTION 'Cài đặt không hợp lệ: %', p_key;
+  END IF;
+  IF p_key = 'app_timezone' AND NOT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = p_value) THEN
+    RAISE EXCEPTION 'Múi giờ không hợp lệ: %', p_value;
+  END IF;
+  INSERT INTO app_settings (key, value, updated_at) VALUES (p_key, p_value, now())
+  ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();
+END;
+$function$;

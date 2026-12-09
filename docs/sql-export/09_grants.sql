@@ -147,3 +147,21 @@ GRANT EXECUTE ON FUNCTION public.get_session_costs(uuid) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.list_session_snapshots(uuid) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.set_member_presence(uuid,uuid,uuid[],boolean) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.cancel_session(uuid) TO authenticated;
+
+REVOKE EXECUTE ON FUNCTION public.add_cash_payment_for_member(uuid, numeric, text) FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION public.add_cash_payment_for_member(uuid, numeric, text) TO authenticated;
+
+
+
+
+
+REVOKE EXECUTE ON FUNCTION public.reorder_shuttle_types(uuid[]) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.upsert_shuttle_type(uuid,text,numeric,integer,boolean) FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION public.reorder_shuttle_types(uuid[]) TO authenticated;
+GRANT  EXECUTE ON FUNCTION public.upsert_shuttle_type(uuid,text,numeric,integer,boolean) TO authenticated;
+GRANT  EXECUTE ON FUNCTION public.list_shuttle_types() TO anon, authenticated;
+
+REVOKE EXECUTE ON FUNCTION public.set_app_setting(text,text) FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION public.set_app_setting(text,text) TO authenticated;
+REVOKE EXECUTE ON FUNCTION public.get_app_settings() FROM PUBLIC;
+GRANT  EXECUTE ON FUNCTION public.get_app_settings() TO anon, authenticated;
