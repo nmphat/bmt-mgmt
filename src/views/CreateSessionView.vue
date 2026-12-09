@@ -30,7 +30,7 @@ const form = ref({
 })
 
 // Seeds newly added court slots so an admin isn't typing the same price into
-// every one; does not touch p_price_per_hour, which stays hardcoded to 0.
+// every one, and untouched courts follow it (see the watch below); p_price_per_hour stays hardcoded to 0.
 const defaultCourtPrice = ref(0)
 
 const bookings = ref<CourtBookingDraft[]>([
@@ -54,6 +54,16 @@ watch(
     )
   },
 )
+
+// A court whose price still equals the previous default has not been edited by hand, so it follows the new
+// default. Courts the admin priced themselves keep their price.
+watch(defaultCourtPrice, (next, prev) => {
+  const newPrice = Math.max(0, Number(next) || 0)
+  const oldPrice = Math.max(0, Number(prev) || 0)
+  bookings.value = bookings.value.map((b) =>
+    b.price_per_hour === oldPrice ? { ...b, price_per_hour: newPrice } : b,
+  )
+})
 
 const bookingsValid = ref(true)
 const loading = ref(false)

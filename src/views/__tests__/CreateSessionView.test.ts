@@ -51,6 +51,22 @@ describe('CreateSessionView (I/O matrix: Create submit)', () => {
     expect(submit(w).attributes('data-ds-state')).toBe('Default')
   })
 
+  it('court price follows the default price until the admin edits that court', async () => {
+    const w = await mountCreate()
+    await w.get('#defaultCourtPrice').setValue('120000')
+    let bookings = w.getComponent(CourtBookingEditor).props('bookings')
+    expect(bookings[0].price_per_hour).toBe(120000)
+
+    // a manually edited court keeps its own price
+    w.getComponent(CourtBookingEditor).vm.$emit('update:bookings', [
+      { ...bookings[0], price_per_hour: 90000 },
+    ])
+    await flushPromises()
+    await w.get('#defaultCourtPrice').setValue('150000')
+    bookings = w.getComponent(CourtBookingEditor).props('bookings')
+    expect(bookings[0].price_per_hour).toBe(90000)
+  })
+
   it('disabled while loading', async () => {
     rpc.mockReturnValue(new Promise(() => {}) as any)
     const w = await mountCreate()
