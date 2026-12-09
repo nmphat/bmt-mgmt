@@ -67,6 +67,18 @@ const router = createRouter({
 router.beforeEach(async (to, from, next) => {
   const authStore = useAuthStore()
 
+  const requiresAuth = to.matched.some((record) => record.meta.requiresAuth)
+  const requiresAdmin = to.matched.some((record) => record.meta.requiresAdmin)
+
+  // A public page has no decision to make from the session, so do not hold the first render (and its
+  // data requests) behind getSession + get_my_profile. The session still loads in the background and the
+  // page reacts to it (admin buttons appear when it arrives).
+  if (!requiresAuth && to.name !== 'login') {
+    void authStore.initialize()
+    next()
+    return
+  }
+
   // initialize() is idempotent and returns the shared in-flight promise, so this waits for the
   // session whether App.vue or this guard started it.
   await authStore.initialize()
@@ -77,9 +89,6 @@ router.beforeEach(async (to, from, next) => {
     next(typeof redirect === 'string' && redirect.startsWith('/') ? redirect : '/')
     return
   }
-
-  const requiresAuth = to.matched.some((record) => record.meta.requiresAuth)
-  const requiresAdmin = to.matched.some((record) => record.meta.requiresAdmin)
 
   if (requiresAuth && !authStore.isAuthenticated) {
     next({

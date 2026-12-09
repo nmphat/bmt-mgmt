@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { useRoute } from 'vue-router'
-import { ref, onMounted, computed, nextTick } from 'vue'
+import { ref, onMounted, computed, nextTick, defineAsyncComponent } from 'vue'
 import { supabase } from '@/lib/supabase'
 import type { MemberDebtSummary, GroupPaymentData } from '@/types'
 import { useLangStore } from '@/stores/lang'
-import PaymentQRModal from '@/components/PaymentQRModal.vue'
 import HomeDebtTable from '@/components/HomeDebtTable.vue'
 import { useToast } from 'vue-toastification'
-import CashPaymentModal from '@/components/CashPaymentModal.vue'
+// The payment modals (QR, bank config, copy/check icons) are only needed after a tap on "pay": keep them
+// out of the chunk the debt list waits for.
+const PaymentQRModal = defineAsyncComponent(() => import('@/components/PaymentQRModal.vue'))
+const CashPaymentModal = defineAsyncComponent(() => import('@/components/CashPaymentModal.vue'))
 import { useAuthStore } from '@/stores/auth'
 import PageContainer from '@/components/ui/PageContainer.vue'
 import Alert from '@/components/ui/Alert.vue'
@@ -221,6 +223,7 @@ onMounted(fetchDebts)
     />
 
     <PaymentQRModal
+      v-if="showPaymentModal"
       :show="showPaymentModal"
       :snapshot="null"
       :group-data="selectedGroupPayment"
