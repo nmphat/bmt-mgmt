@@ -285,6 +285,10 @@ export const messages = {
       manualPaymentSuccess: 'Đã thu tiền mặt',
       amountPositiveError: 'Số tiền phải > 0',
       amountExceedsDebt: 'Số tiền vượt quá số còn nợ ({max})',
+      invalidLinkTitle: 'Liên kết thanh toán không hợp lệ',
+      invalidLinkBody:
+        'Thiếu hoặc sai mã thanh toán / số tiền. Hãy mở lại liên kết từ trang Công nợ.',
+      venue: 'Sân cầu lông',
       batchSelectedCount: 'Đã chọn {count} buổi',
       batchAmountCollected: 'Tổng tiền đã thu',
       confirmBatchPayment: 'Xác nhận thu tiền mặt cho các buổi đã chọn',
@@ -710,6 +714,10 @@ export const messages = {
       manualPaymentSuccess: 'Cash payment recorded successfully!',
       amountPositiveError: 'Amount must be greater than 0',
       amountExceedsDebt: 'Amount is more than what is still owed ({max})',
+      invalidLinkTitle: 'Invalid payment link',
+      invalidLinkBody:
+        'The payment code or amount is missing or wrong. Open the link again from the Debt page.',
+      venue: 'Badminton court',
       batchSelectedCount: '{count} sessions selected',
       batchAmountCollected: 'Total cash collected',
       confirmBatchPayment: 'Confirm cash collection for selected sessions',

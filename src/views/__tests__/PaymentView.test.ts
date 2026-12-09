@@ -93,9 +93,24 @@ describe('PaymentView (I/O matrix)', () => {
     log.mockRestore()
   })
 
-  it('empty route renders with 0 amount', async () => {
-    const w = await mountPay('/pay')
-    expect(norm(w.get('[data-ds="Amount Panel"]').text())).toContain(money(0))
-    expect(w.get('[data-ds="Transfer Code Card"]').exists()).toBe(true)
+  describe.each([
+    ['missing both', '/pay'],
+    ['missing code', '/pay?amount=1000'],
+    ['missing amount', '/pay?code=BMT123'],
+    ['zero amount', '/pay?code=BMT123&amount=0'],
+    ['negative amount', '/pay?code=BMT123&amount=-5'],
+    ['fractional amount', '/pay?code=BMT123&amount=10.5'],
+    ['absurd amount', '/pay?code=BMT123&amount=99999999999'],
+    ['code with markup', '/pay?code=%3Cimg%20src=x%3E&amount=1000'],
+    ['code too short', '/pay?code=AB&amount=1000'],
+  ])('invalid link: %s', (_n, url) => {
+    it('shows the invalid-link state and no QR / code card', async () => {
+      const w = await mountPay(url)
+      expect(w.get('[data-testid="payment-invalid"]').text()).toContain(
+        t('payment.invalidLinkTitle'),
+      )
+      expect(w.find('[data-ds="QR Image"]').exists()).toBe(false)
+      expect(w.find('[data-ds="Transfer Code Card"]').exists()).toBe(false)
+    })
   })
 })
