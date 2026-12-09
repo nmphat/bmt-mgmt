@@ -27,6 +27,9 @@ GRANT EXECUTE ON FUNCTION public.remove_member_from_session(uuid, uuid) TO authe
 
 -- create_group_payment stays callable by anon: guests pay from the home page.
 GRANT EXECUTE ON FUNCTION public.create_group_payment(uuid[]) TO anon, authenticated;
+-- One round trip for the home page's pay button (list unpaid + create group payment).
+REVOKE EXECUTE ON FUNCTION public.create_group_payment_for_members(uuid[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.create_group_payment_for_members(uuid[]) TO anon, authenticated;
 
 -- Read-only, safe for guests.
 GRANT EXECUTE ON FUNCTION public.check_qr_status(text) TO anon, authenticated;

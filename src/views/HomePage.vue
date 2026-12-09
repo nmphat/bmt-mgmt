@@ -96,61 +96,71 @@ async function handleGroupPay(memberIds: string[]) {
   await createPaymentForMembers(memberIds)
 }
 
+// One round trip: unpaid snapshots + group payment together (create_group_payment_for_members). Until that RPC exists on the
+// database it answers "function not found" (PGRST202 / 42883) and the two older RPCs do the same job one after the other.
+async function createGroupPayment(memberIds: string[]): Promise<GroupPaymentData | null> {
+  const { data, error } = await supabase.rpc('create_group_payment_for_members', {
+    p_member_ids: memberIds,
+  })
+  if (!error) return (data as GroupPaymentData | null) ?? null
+  if (error.code !== 'PGRST202' && error.code !== '42883') throw error
+
+  // 1. Unpaid snapshots of these members (one RPC; guests can pay too)
+  const { data: rows, error: listError } = await supabase.rpc('list_unpaid_snapshots', {
+    p_member_ids: memberIds,
+  })
+  if (listError) throw listError
+  if (!rows || rows.length === 0) return null
+
+  const snapshotIds: string[] = []
+  const memberMap = new Map<string, { name: string; amount: number }>()
+  ;(
+    rows as {
+      snapshot_id: string
+      member_id: string
+      member_name: string
+      remaining_amount: number
+    }[]
+  ).forEach((row) => {
+    snapshotIds.push(row.snapshot_id)
+    const amount = Number(row.remaining_amount) || 0
+    const current = memberMap.get(row.member_id)
+    if (current) current.amount += amount
+    else memberMap.set(row.member_id, { name: row.member_name || 'Unknown', amount })
+  })
+
+  // 2. Create (or reuse) the group payment
+  const { data: rpcResponse, error: rpcError } = await supabase.rpc('create_group_payment', {
+    p_snapshot_ids: snapshotIds,
+  })
+  if (rpcError) throw rpcError
+
+  return {
+    group_code: rpcResponse.group_code,
+    total_amount: rpcResponse.total_amount,
+    snapshot_ids: snapshotIds,
+    member_count: memberMap.size,
+    members: Array.from(memberMap.values()),
+  }
+}
+
 async function createPaymentForMembers(memberIds: string[]) {
-  // Open the sheet at once with a placeholder: the two RPCs below take a moment, the tap must answer now.
+  // Open the sheet at once with a placeholder: the RPC below takes a moment, the tap must answer now.
   selectedGroupPayment.value = null
   groupPaymentCompleted.value = false
   paymentLoading.value = true
   showPaymentModal.value = true
   try {
-    // 1. Unpaid snapshots of these members (one RPC; guests can pay too)
-    const { data, error } = await supabase.rpc('list_unpaid_snapshots', {
-      p_member_ids: memberIds,
-    })
-
-    if (error) throw error
-
-    if (!data || data.length === 0) {
+    const groupData = await createGroupPayment(memberIds)
+    if (!groupData) {
       showPaymentModal.value = false
       toast.info(t.value('debt.noDebt'))
       return
     }
-
-    const snapshotIds: string[] = []
-    const memberMap = new Map<string, { name: string; amount: number }>()
-
-    ;(
-      data as {
-        snapshot_id: string
-        member_id: string
-        member_name: string
-        remaining_amount: number
-      }[]
-    ).forEach((row) => {
-      snapshotIds.push(row.snapshot_id)
-      const amount = Number(row.remaining_amount) || 0
-      const current = memberMap.get(row.member_id)
-      if (current) current.amount += amount
-      else memberMap.set(row.member_id, { name: row.member_name || 'Unknown', amount })
-    })
-
-    // 2. Call create_group_payment RPC
-    const { data: rpcResponse, error: rpcError } = await supabase.rpc('create_group_payment', {
-      p_snapshot_ids: snapshotIds,
-    })
-
-    if (rpcError) throw rpcError
-
-    // 3. Construct full GroupPaymentData
-    const groupData: GroupPaymentData = {
-      group_code: rpcResponse.group_code,
-      total_amount: rpcResponse.total_amount,
-      snapshot_ids: snapshotIds,
-      member_count: memberMap.size,
-      members: Array.from(memberMap.values()),
+    selectedGroupPayment.value = {
+      ...groupData,
+      member_count: groupData.member_count ?? groupData.members?.length ?? 0,
     }
-
-    selectedGroupPayment.value = groupData
   } catch (error: any) {
     console.error('Error creating payment:', error)
     showPaymentModal.value = false

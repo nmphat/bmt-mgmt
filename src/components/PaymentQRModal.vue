@@ -42,6 +42,7 @@ const emit = defineEmits<{
 }>()
 
 const copied = ref(false)
+const qrLoaded = ref(false) // the QR image has arrived; until then a placeholder holds its place
 const pollTimer = ref<number | null>(null)
 const isPaymentComplete = ref(false)
 
@@ -63,6 +64,11 @@ const qrUrl = computed(() => {
   if (!bankConfig) return ''
   return vietQrImageUrl(bankConfig, remainingAmount.value, paymentInfo.value)
 })
+
+watch(
+  () => qrUrl.value,
+  () => (qrLoaded.value = false),
+)
 
 async function copyPaymentCode() {
   if (!paymentInfo.value) return
@@ -402,8 +408,14 @@ onUnmounted(() => {
               <div
                 data-ds="QR Image"
                 data-ds-style="Dashed"
-                class="shrink-0 rounded-xl border-2 border-dashed border-line-divider bg-surface-card p-1 shadow-sm"
+                class="relative shrink-0 rounded-xl border-2 border-dashed border-line-divider bg-surface-card p-1 shadow-sm"
               >
+                <Skeleton
+                  v-if="!qrLoaded"
+                  shape="Block"
+                  class="absolute inset-1 size-auto"
+                  data-testid="qr-placeholder"
+                />
                 <img
                   :src="qrUrl"
                   :alt="
@@ -411,7 +423,11 @@ onUnmounted(() => {
                       ? t('payment.groupPaymentFor', { count: groupMemberCount })
                       : t('payment.paymentFor', { name: memberName })
                   "
-                  class="size-40 object-contain sm:size-44"
+                  class="size-40 object-contain transition-opacity sm:size-44"
+                  :class="qrLoaded ? 'opacity-100' : 'opacity-0'"
+                  decoding="async"
+                  fetchpriority="high"
+                  @load="qrLoaded = true"
                 />
               </div>
               <div class="flex min-w-0 flex-1 flex-col gap-3">

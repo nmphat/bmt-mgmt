@@ -11,6 +11,8 @@ import { useLangStore } from '@/stores/lang'
 const h = vi.hoisted(() => ({
   debts: { data: [], error: null } as any,
   unpaid: { data: [], error: null } as any,
+  // the one-round-trip RPC: by default the database does not have it yet (PGRST202), so the two older RPCs are used
+  combined: { data: null, error: { code: 'PGRST202', message: 'not found' } } as any,
   calls: [] as { fn: string; args: any }[],
   rpc: vi.fn(),
   toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
@@ -21,6 +23,7 @@ vi.mock('@/lib/supabase', () => ({
     rpc: (fn: string, args: any) => {
       h.calls.push({ fn, args })
       if (fn === 'list_member_debts') return Promise.resolve(h.debts)
+      if (fn === 'create_group_payment_for_members') return Promise.resolve(h.combined)
       if (fn === 'list_unpaid_snapshots') return Promise.resolve(h.unpaid)
       if (fn === 'list_bank_configs') return Promise.resolve({ data: [], error: null }) // prefetch, not under test
       return h.rpc(fn, args)
@@ -58,6 +61,7 @@ describe('HomePage (I/O matrix)', () => {
   beforeEach(() => {
     h.debts = { data: [], error: null }
     h.unpaid = { data: [], error: null }
+    h.combined = { data: null, error: { code: 'PGRST202', message: 'not found' } }
     h.calls = []
     h.rpc.mockReset()
     h.toast.error.mockReset()
@@ -136,7 +140,9 @@ describe('HomePage (I/O matrix)', () => {
     h.rpc.mockResolvedValue({ data: { group_code: 'G1', total_amount: 54000 }, error: null })
     w.getComponent(HomeDebtTable).vm.$emit('pay-single', 'm1')
     await flushPromises()
-    expect(h.calls[0]).toEqual({ fn: 'list_unpaid_snapshots', args: { p_member_ids: ['m1'] } })
+    // the one-round-trip RPC is tried first; without it on the database the older pair follows
+    expect(h.calls[0].fn).toBe('create_group_payment_for_members')
+    expect(h.calls[1]).toEqual({ fn: 'list_unpaid_snapshots', args: { p_member_ids: ['m1'] } })
     expect(h.rpc).toHaveBeenCalledTimes(1)
     expect(h.rpc).toHaveBeenCalledWith('create_group_payment', { p_snapshot_ids: ['s1', 's2'] })
   })
@@ -148,6 +154,44 @@ describe('HomePage (I/O matrix)', () => {
     await flushPromises()
     expect(h.toast.info).toHaveBeenCalledWith(t('debt.noDebt'))
     expect(h.rpc).not.toHaveBeenCalled()
+  })
+
+  it('one round trip when the database has create_group_payment_for_members', async () => {
+    const { w } = await mountHome()
+    h.calls = []
+    h.combined = {
+      data: {
+        group_code: 'G9',
+        total_amount: 54000,
+        snapshot_ids: ['s1'],
+        members: [{ name: 'an', amount: 54000 }],
+      },
+      error: null,
+    }
+    w.getComponent(HomeDebtTable).vm.$emit('pay-single', 'm1')
+    await flushPromises()
+    expect(h.calls).toEqual([
+      { fn: 'create_group_payment_for_members', args: { p_member_ids: ['m1'] } },
+    ])
+    expect(w.findComponent({ name: 'PaymentQRModal' }).attributes('group-data')).toBeDefined()
+  })
+
+  it('the combined RPC answers null when nothing is owed: sheet closes, noDebt toast', async () => {
+    const { w } = await mountHome()
+    h.combined = { data: null, error: null }
+    w.getComponent(HomeDebtTable).vm.$emit('pay-single', 'm1')
+    await flushPromises()
+    expect(h.toast.info).toHaveBeenCalledWith(t('debt.noDebt'))
+    expect(w.findComponent({ name: 'PaymentQRModal' }).exists()).toBe(false)
+  })
+
+  it('a real error from the combined RPC is shown, not hidden behind the fallback', async () => {
+    const { w } = await mountHome()
+    h.combined = { data: null, error: { code: '42501', message: 'denied' } }
+    w.getComponent(HomeDebtTable).vm.$emit('pay-single', 'm1')
+    await flushPromises()
+    expect(h.toast.error).toHaveBeenCalledWith('denied')
+    expect(h.calls.some((c) => c.fn === 'list_unpaid_snapshots')).toBe(false)
   })
 
   it('warms the bank account once the debt list is loaded', async () => {
