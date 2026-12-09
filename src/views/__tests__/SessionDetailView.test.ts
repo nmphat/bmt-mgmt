@@ -143,12 +143,25 @@ async function mountDetail(role: 'admin' | 'member' | 'guest') {
   return w
 }
 
+describe('SessionDetailView extra charges members', () => {
+  it('passes only registered members to SessionExtraCharges, sorted by name', async () => {
+    openAttendance()
+    const w = await mountDetail('admin')
+    const ids = (w.findComponent(SessionExtraCharges).props('members') as { id: string }[]).map(
+      (m) => m.id,
+    )
+    expect(ids).toEqual(['m1', 'm2'])
+  })
+})
+
 describe('SessionDetailView payment table admin gating', () => {
   it('hides admin selection controls and shows 8 header columns for a non-admin authenticated viewer', async () => {
     const w = await mountDetail('member')
     expect(w.findAll('input[type="checkbox"][value="snap-1"]')).toHaveLength(0)
     expect(w.findAll('#payments-section thead th')).toHaveLength(8)
-    expect(w.find('#payments-section tbody tr:last-child td:first-child').attributes('colspan')).toBe('5')
+    expect(
+      w.find('#payments-section tbody tr:last-child td:first-child').attributes('colspan'),
+    ).toBe('5')
     expect(w.findComponent(SessionExtraCharges).props('isAdmin')).toBe(false)
   })
 
@@ -156,7 +169,9 @@ describe('SessionDetailView payment table admin gating', () => {
     const w = await mountDetail('admin')
     expect(w.findAll('input[type="checkbox"][value="snap-1"]')).toHaveLength(2)
     expect(w.findAll('#payments-section thead th')).toHaveLength(9)
-    expect(w.find('#payments-section tbody tr:last-child td:first-child').attributes('colspan')).toBe('6')
+    expect(
+      w.find('#payments-section tbody tr:last-child td:first-child').attributes('colspan'),
+    ).toBe('6')
     expect(w.findComponent(SessionExtraCharges).props('isAdmin')).toBe(true)
   })
 
@@ -733,9 +748,9 @@ describe('SessionDetailView S6 range', () => {
     w.unmount()
     withSession({ status: 'cancelled' })
     const c = await mountDetail('member')
-    expect(
-      c.get('[data-ds="Alert"][data-ds-style="Banner"] svg').attributes('aria-hidden'),
-    ).toBe('true')
+    expect(c.get('[data-ds="Alert"][data-ds-style="Banner"] svg').attributes('aria-hidden')).toBe(
+      'true',
+    )
   })
 
   it('announces the in-session error Alert with role alert and aria-live polite', async () => {

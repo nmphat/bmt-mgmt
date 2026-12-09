@@ -259,6 +259,14 @@ const availableMembers = computed(() => {
     .sort((a, b) => a.display_name.localeCompare(b.display_name, 'vi'))
 })
 
+// Only members who joined this session can be charged an extra fee.
+const registeredMembers = computed(() =>
+  registrations.value
+    .map((r) => r.member)
+    .filter((m): m is Member => !!m)
+    .sort((a, b) => a.display_name.localeCompare(b.display_name, 'vi')),
+)
+
 const isSessionEditable = computed(() => authStore.isAdmin && session.value?.status === 'open')
 const isReadOnlyViewer = computed(() => !authStore.isAdmin)
 const isSessionFinalized = computed(
@@ -1757,7 +1765,7 @@ onUnmounted(() => {
         v-if="session.status !== 'cancelled'"
         ref="extraChargesRef"
         :sessionId="sessionId"
-        :members="allMembers"
+        :members="registeredMembers"
         :isAdmin="authStore.isAdmin"
         :isReadOnly="session.status === 'waiting_for_payment' || session.status === 'done'"
         @changed="handleExtraChargesChanged"
