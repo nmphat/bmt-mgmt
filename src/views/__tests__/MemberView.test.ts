@@ -83,13 +83,21 @@ describe('MemberView (I/O matrix)', () => {
   afterEach(() => vi.restoreAllMocks())
 
   // Row: Members loading / empty / list
-  it('loading: Spinner 48 while the list fetch is pending', async () => {
-    h.result = new Promise(() => {})
-    const { w } = await mountMembers('admin')
-    const spinner = w.get('[data-ds="Spinner"]')
-    expect(spinner.attributes('data-ds-size')).toBe('48')
-    expect(w.find('article').exists()).toBe(false)
-    expect(w.find('tbody tr').exists()).toBe(false)
+  it('loading: skeleton after 150 ms, no rows and no empty state', async () => {
+    vi.useFakeTimers()
+    try {
+      h.result = new Promise(() => {})
+      const { w } = await mountMembers('admin')
+      expect(w.find('[data-ds="Member List Skeleton"]').exists()).toBe(false)
+      expect(w.find('[data-ds="Empty State"]').exists()).toBe(false)
+      await vi.advanceTimersByTimeAsync(160)
+      expect(w.find('[data-ds="Member List Skeleton"]').exists()).toBe(true)
+      expect(w.find('[data-ds="Spinner"]').exists()).toBe(false)
+      expect(w.find('article').exists()).toBe(false)
+      expect(w.find('tbody tr').exists()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('empty: Empty State Card Center with member.emptyState', async () => {
