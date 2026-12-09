@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
@@ -64,13 +64,22 @@ describe('HomeDebtTable (I/O matrix)', () => {
   beforeEach(() => setActivePinia(createPinia()))
 
   // Row: Debt loading / empty
-  it('loading: 3 Debt Card Skeletons and a Spinner 32 row', async () => {
-    const w = await mountTable({ loading: true })
-    expect(w.findAll('[data-ds="Debt Card Skeleton"]')).toHaveLength(3)
-    const row = w.get('tr[data-ds="Debt Table Row"]')
-    expect(row.attributes('data-ds-kind')).toBe('Loading')
-    expect(row.get('[data-ds="Spinner"]').attributes('data-ds-size')).toBe('32')
-    expect(w.find('[data-ds="Empty State"]').exists()).toBe(false)
+  it('loading: nothing for the first 150 ms, then skeleton cards and rows, never the empty state', async () => {
+    vi.useFakeTimers()
+    try {
+      const w = await mountTable({ loading: true })
+      expect(w.find('[data-ds="Debt Card Skeleton"]').exists()).toBe(false)
+      expect(w.find('[data-ds="Empty State"]').exists()).toBe(false)
+      await vi.advanceTimersByTimeAsync(160)
+      expect(w.findAll('[data-ds="Debt Card Skeleton"]')).toHaveLength(4)
+      const rows = w.findAll('tr[data-ds-kind="Loading"]')
+      expect(rows).toHaveLength(5)
+      expect(w.find('[data-ds="Spinner"]').exists()).toBe(false)
+      expect(w.find('[data-ds="Empty State"]').exists()).toBe(false)
+      expect(w.find('[role="status"][aria-busy="true"]').exists()).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('empty: Empty State Dashed (mobile) and Plain (table) with the heading and body', async () => {
