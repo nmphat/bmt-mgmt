@@ -7,7 +7,16 @@ import type { CostSnapshot, GroupPaymentData } from '@/types'
 
 // One Supabase chain per `from()` call; the record keeps the calls for exact assertions. `bank_config` resolves
 // with one bank, every other table with `h.poll`.
+const BANK = {
+  id: 'b1',
+  bank_id: 'tpb',
+  account_number: '123',
+  account_name: 'CLB',
+  template: 'compact2',
+  is_active: true,
+}
 const h = vi.hoisted(() => ({
+  banks: [] as any[],
   poll: { data: null, error: null } as any,
   chains: [] as { table: string; calls: { m: string; args: any[] }[] }[],
   toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
@@ -15,25 +24,15 @@ const h = vi.hoisted(() => ({
 
 vi.mock('@/lib/supabase', () => ({
   supabase: {
+    rpc: vi.fn(async (fn: string) =>
+      fn === 'list_bank_configs'
+        ? { data: h.banks, error: null }
+        : { data: null, error: { message: `unexpected rpc ${fn}` } },
+    ),
     from: vi.fn((table: string) => {
       const record = { table, calls: [] as { m: string; args: any[] }[] }
       h.chains.push(record)
-      const result =
-        table === 'bank_config'
-          ? {
-              data: [
-                {
-                  id: 'b1',
-                  bank_id: 'tpb',
-                  account_number: '123',
-                  account_name: 'CLB',
-                  template: 'compact2',
-                  is_active: true,
-                },
-              ],
-              error: null,
-            }
-          : h.poll
+      const result = h.poll
       const builder: any = {}
       for (const method of ['select', 'eq', 'order', 'in', 'single']) {
         builder[method] = vi.fn((...args: any[]) => {
@@ -84,6 +83,7 @@ const pollCalls = () => h.chains.filter((c) => c.table === 'session_costs_snapsh
 beforeEach(() => {
   vi.useFakeTimers()
   h.poll = { data: null, error: null }
+  h.banks = [BANK]
   h.chains = []
   vi.clearAllMocks()
 })
@@ -120,6 +120,13 @@ describe('PaymentQRModal (I/O matrix)', () => {
     const footerBtn = w.get('[data-ds="Modal Footer"] [data-ds="Button"]')
     expect(footerBtn.attributes('data-ds-style')).toBe('Primary')
     expect(footerBtn.text()).toBe(t('payment.doneButton'))
+  })
+
+  it('no bank configured: shows the not-configured notice and no QR image', async () => {
+    h.banks = []
+    const w = await open()
+    expect(w.get('[data-testid="qr-no-bank"]').text()).toBe(t('payment.noBankConfigured'))
+    expect(w.find('[data-ds="QR Image"]').exists()).toBe(false)
   })
 
   it('poll paid: queries the snapshot, emits payment-complete, shows Result State and Success footer', async () => {

@@ -6,16 +6,9 @@ import PaymentView from '@/views/PaymentView.vue'
 import source from '@/views/PaymentView.vue?raw'
 import { useLangStore } from '@/stores/lang'
 
+const h = vi.hoisted(() => ({ banks: [] as any[] }))
 vi.mock('@/lib/supabase', () => ({
-  supabase: {
-    from: vi.fn(() => {
-      const builder: any = {}
-      builder.select = vi.fn(() => builder)
-      builder.order = vi.fn(() => builder)
-      builder.then = (resolve: any) => Promise.resolve({ data: [], error: null }).then(resolve)
-      return builder
-    }),
-  },
+  supabase: { rpc: vi.fn(async () => ({ data: h.banks, error: null })) },
 }))
 vi.mock('vue-toastification', () => ({
   useToast: () => ({ error: vi.fn(), success: vi.fn() }),
@@ -41,7 +34,19 @@ async function mountPay(url: string) {
 }
 
 afterEach(() => vi.unstubAllGlobals())
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => {
+  vi.clearAllMocks()
+  h.banks = [
+    {
+      id: 'b1',
+      bank_id: 'tpb',
+      account_number: '10003392871',
+      account_name: 'CLB',
+      template: 'compact2',
+      is_active: true,
+    },
+  ]
+})
 
 describe('PaymentView (I/O matrix)', () => {
   it('renders the Payment Page Card with amount, code and QR', async () => {
@@ -91,6 +96,13 @@ describe('PaymentView (I/O matrix)', () => {
     expect(log).toHaveBeenCalledWith('Share failed:', expect.any(Error))
     expect(w.get('[data-ds="Button"]').attributes('data-ds-state')).toBe('Default')
     log.mockRestore()
+  })
+
+  it('no bank configured: clear message, no QR (no made-up account)', async () => {
+    h.banks = []
+    const w = await mountPay('/pay?code=BMT123&amount=150000')
+    expect(w.get('[data-testid="pay-no-bank"]').text()).toBe(t('payment.noBankConfigured'))
+    expect(w.find('[data-ds="QR Image"]').exists()).toBe(false)
   })
 
   describe.each([

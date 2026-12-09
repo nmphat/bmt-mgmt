@@ -4,7 +4,7 @@ import { useRoute } from 'vue-router'
 import { Share2, Copy, Check, Loader2, ArrowLeft } from 'lucide-vue-next'
 import { formatCurrency } from '@/utils/formatters'
 import { useLangStore } from '@/stores/lang'
-import { useBankConfig } from '@/composables/useBankConfig'
+import { useBankConfigStore } from '@/stores/bankConfig'
 import { ref } from 'vue'
 import { useToast } from 'vue-toastification'
 import Button from '@/components/ui/Button.vue'
@@ -30,13 +30,24 @@ const amount = computed(() => {
 })
 const isValid = computed(() => code.value !== '' && amount.value > 0)
 
-// Bank config — reads from DB, falls back to hardcoded TPBank
-const { activeBank } = useBankConfig()
+// Bank account comes from the DB only; nothing is prefilled, so "not configured" is a real state.
+const bankStore = useBankConfigStore()
+const bankError = ref(false)
+onMounted(async () => {
+  try {
+    await bankStore.fetchConfigs()
+  } catch {
+    bankError.value = true
+  }
+})
 
 const qrUrl = computed(() => {
+  const bank = bankStore.activeBank
+  if (!bank) return ''
   const addInfo = encodeURIComponent(`${code.value}`)
-  return `https://img.vietqr.io/image/${activeBank.value.bank_id}-${activeBank.value.account_number}-${activeBank.value.template ?? 'compact2'}.png?amount=${amount.value}&addInfo=${addInfo}`
+  return `https://img.vietqr.io/image/${bank.bank_id}-${bank.account_number}-${bank.template}.png?amount=${amount.value}&addInfo=${addInfo}`
 })
+const noBank = computed(() => bankStore.loaded && !bankStore.activeBank)
 
 const copied = ref(false)
 const copyCode = async () => {
@@ -152,7 +163,16 @@ onMounted(() => {
 
       <!-- QR Section -->
       <div class="flex flex-col items-center gap-2 bg-surface-subtle p-8">
+        <p
+          v-if="noBank || bankError"
+          data-testid="pay-no-bank"
+          role="alert"
+          class="max-w-xs text-center text-sm font-semibold text-fg-danger"
+        >
+          {{ bankError ? t('payment.bankConfigLoadError') : t('payment.noBankConfigured') }}
+        </p>
         <img
+          v-else-if="qrUrl"
           data-ds="QR Image"
           data-ds-style="Raised"
           :src="qrUrl"

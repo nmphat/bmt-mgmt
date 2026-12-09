@@ -286,6 +286,8 @@ export const messages = {
       manualPaymentSuccess: 'Đã thu tiền mặt',
       amountPositiveError: 'Số tiền phải > 0',
       amountExceedsDebt: 'Số tiền vượt quá số còn nợ ({max})',
+      noBankConfigured:
+        'Chưa cấu hình tài khoản ngân hàng nhận tiền. Admin vào Cài đặt để thêm tài khoản.',
       invalidLinkTitle: 'Liên kết thanh toán không hợp lệ',
       invalidLinkBody:
         'Thiếu hoặc sai mã thanh toán / số tiền. Hãy mở lại liên kết từ trang Công nợ.',
@@ -717,6 +719,8 @@ export const messages = {
       manualPaymentSuccess: 'Cash payment recorded successfully!',
       amountPositiveError: 'Amount must be greater than 0',
       amountExceedsDebt: 'Amount is more than what is still owed ({max})',
+      noBankConfigured:
+        'No receiving bank account is configured. An admin can add one in Settings.',
       invalidLinkTitle: 'Invalid payment link',
       invalidLinkBody:
         'The payment code or amount is missing or wrong. Open the link again from the Debt page.',

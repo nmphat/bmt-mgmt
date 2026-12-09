@@ -128,6 +128,14 @@ describe('SettingsView (I/O matrix)', () => {
     expect(bankSection(w).find('form').exists()).toBe(false)
   })
 
+  it('add bank: the form starts empty (no prefilled account) except the QR template', async () => {
+    setup({ configs: [] })
+    const w = await mountSettings()
+    const form = await openBankForm(w)
+    const values = form.findAll('input').map((i) => (i.element as HTMLInputElement).value)
+    expect(values).toEqual(['', '', '', 'compact2'])
+  })
+
   it('add bank: is_active false when configs exist', async () => {
     setup({ configs: [bank('1', true)] })
     const w = await mountSettings()

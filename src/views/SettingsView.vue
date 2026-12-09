@@ -11,7 +11,7 @@ import {
   Trash2,
   X,
 } from 'lucide-vue-next'
-import { DEFAULT_BANK_CONFIG, type BankConfig, type ShuttleType } from '@/types'
+import { DEFAULT_BANK_TEMPLATE, type BankConfig, type ShuttleType } from '@/types'
 import { useBankConfigStore } from '@/stores/bankConfig'
 import ShuttleCatalog from '@/components/settings/ShuttleCatalog.vue'
 import TimezoneSetting from '@/components/settings/TimezoneSetting.vue'
@@ -39,10 +39,10 @@ const saving = ref(false)
 const activeActionId = ref<string | null>(null)
 
 const form = reactive({
-  bank_id: DEFAULT_BANK_CONFIG.bank_id,
-  account_number: DEFAULT_BANK_CONFIG.account_number,
-  account_name: DEFAULT_BANK_CONFIG.account_name,
-  template: DEFAULT_BANK_CONFIG.template,
+  bank_id: '',
+  account_number: '',
+  account_name: '',
+  template: DEFAULT_BANK_TEMPLATE,
 })
 
 onMounted(async () => {
@@ -55,10 +55,10 @@ onMounted(async () => {
 })
 
 function resetForm() {
-  form.bank_id = DEFAULT_BANK_CONFIG.bank_id
-  form.account_number = DEFAULT_BANK_CONFIG.account_number
-  form.account_name = DEFAULT_BANK_CONFIG.account_name
-  form.template = DEFAULT_BANK_CONFIG.template
+  form.bank_id = ''
+  form.account_number = ''
+  form.account_name = ''
+  form.template = DEFAULT_BANK_TEMPLATE
 }
 
 function toggleAddForm() {
@@ -78,7 +78,7 @@ async function handleAddBank() {
       bank_id: form.bank_id,
       account_number: form.account_number,
       account_name: form.account_name,
-      template: form.template || DEFAULT_BANK_CONFIG.template,
+      template: form.template || DEFAULT_BANK_TEMPLATE,
       is_active: configs.value.length === 0,
     })
     toast.success(t.value('settings.saveSuccess'))

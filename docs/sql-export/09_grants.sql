@@ -100,3 +100,12 @@ GRANT  EXECUTE ON FUNCTION public.add_session_extra_charge(uuid, uuid, numeric, 
 GRANT  EXECUTE ON FUNCTION public.delete_session_extra_charge(uuid) TO authenticated;
 REVOKE EXECUTE ON FUNCTION public.list_session_extra_charges(uuid) FROM PUBLIC;
 GRANT  EXECUTE ON FUNCTION public.list_session_extra_charges(uuid) TO anon, authenticated;
+
+REVOKE EXECUTE ON FUNCTION public.add_bank_config(text,text,text,text,boolean) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.set_active_bank_config(uuid) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.delete_bank_config(uuid) FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION public.add_bank_config(text,text,text,text,boolean) TO authenticated;
+GRANT  EXECUTE ON FUNCTION public.set_active_bank_config(uuid) TO authenticated;
+GRANT  EXECUTE ON FUNCTION public.delete_bank_config(uuid) TO authenticated;
+REVOKE EXECUTE ON FUNCTION public.list_bank_configs() FROM PUBLIC;
+GRANT  EXECUTE ON FUNCTION public.list_bank_configs() TO anon, authenticated;

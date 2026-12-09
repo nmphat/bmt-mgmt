@@ -174,19 +174,5 @@ export interface BankConfig {
 
 export type BankConfigInput = Omit<BankConfig, 'id'>
 
-export const DEFAULT_BANK_CONFIG: BankConfigInput = {
-  bank_id: 'TPB',
-  account_number: '10003392871',
-  account_name: 'CLB CAU LONG BMT',
-  template: 'compact2',
-  is_active: true,
-}
-
-// Fallback for QR rendering before the DB-backed config finishes loading.
-export const BANK_INFO = {
-  BANK_ID: DEFAULT_BANK_CONFIG.bank_id,
-  BANK_NAME: 'TPBank',
-  ACCOUNT_NO: DEFAULT_BANK_CONFIG.account_number,
-  ACCOUNT_NAME: DEFAULT_BANK_CONFIG.account_name,
-  TEMPLATE: DEFAULT_BANK_CONFIG.template,
-}
+// Only the QR template has a default; the account itself is never prefilled (an unconfigured app must say so).
+export const DEFAULT_BANK_TEMPLATE = 'compact2'

@@ -52,6 +52,7 @@ const qrUrl = computed(() => {
   const amount = remainingAmount.value
   const addInfo = encodeURIComponent(paymentInfo.value)
   const bankConfig = bankConfigStore.activeBank
+  if (!bankConfig) return ''
   return `https://img.vietqr.io/image/${bankConfig.bank_id}-${bankConfig.account_number}-${bankConfig.template}.png?amount=${amount}&addInfo=${addInfo}`
 })
 
@@ -303,7 +304,18 @@ onUnmounted(() => {
               }}</span>
             </div>
 
+            <Alert
+              v-if="!qrUrl && bankConfigStore.loaded"
+              tone="Warning"
+              size="Default"
+              variant="Box"
+              data-testid="qr-no-bank"
+              class="w-full"
+            >
+              {{ t('payment.noBankConfigured') }}
+            </Alert>
             <div
+              v-else
               data-ds="QR Image"
               data-ds-style="Dashed"
               class="rounded-xl border-2 border-dashed border-line-divider bg-surface-card p-2 shadow-sm"
