@@ -105,7 +105,7 @@ watch(
     :data-ds-auth="authStore.isAuthenticated ? 'Signed In' : 'Guest'"
     class="sticky top-0 z-50 border-b border-line-divider bg-surface-card/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-surface-card/90 sm:px-6 lg:px-8"
   >
-    <div class="mx-auto flex h-14 max-w-[76rem] items-center justify-between">
+    <div class="mx-auto flex h-14 max-w-[var(--page-max-w)] items-center justify-between">
       <!-- Logo / Title -->
       <router-link
         to="/"
