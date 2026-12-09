@@ -424,7 +424,7 @@ onMounted(fetchMemberDetails)
                 @keydown.enter.prevent="openSessionDetail(session.session_id)"
                 @keydown.space.prevent="openSessionDetail(session.session_id)"
               >
-                <td class="px-6 py-4 whitespace-nowrap text-base">
+                <td class="min-w-[12rem] break-words px-6 py-4 text-base">
                   <div class="font-bold text-fg-primary transition group-hover:text-fg-brand">
                     {{ session.session_title }}
                   </div>

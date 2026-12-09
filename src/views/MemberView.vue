@@ -399,7 +399,7 @@ onMounted(fetchMembers)
               :class="editingMemberId === member.id && 'bg-surface-subtle'"
             >
               <!-- Name -->
-              <td class="px-6 py-4 whitespace-nowrap text-base text-fg-primary">
+              <td class="min-w-[12rem] break-words px-6 py-4 text-base text-fg-primary">
                 <Input
                   v-if="editingMemberId === member.id"
                   v-model="editForm.display_name"

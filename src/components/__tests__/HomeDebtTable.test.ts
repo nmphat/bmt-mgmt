@@ -155,7 +155,11 @@ describe('HomeDebtTable (I/O matrix)', () => {
     const w = await mountTable({ members: [m1], isAdmin: true })
     const row = dataRows(w)[0]!
     expect(row.attributes('data-ds-selected')).toBe('false')
-    for (const td of row.findAll('td')) expect(td.classes()).toContain('whitespace-nowrap')
+    for (const td of row.findAll('td')) {
+      // the member-name cell wraps long names; every other cell keeps its width
+      const wraps = td.classes().includes('break-words')
+      expect(td.classes().includes('whitespace-nowrap')).toBe(!wraps)
+    }
     expect(row.get('input[type="checkbox"]').attributes('data-ds-size')).toBe('16')
     const link = row.get('a')
     expect(link.attributes('href')).toBe('/member/m1')

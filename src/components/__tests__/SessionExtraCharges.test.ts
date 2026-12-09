@@ -137,7 +137,9 @@ describe('SessionExtraCharges (I/O matrix)', () => {
     expect(cells[1]![1]!.classes()).toContain('text-fg-success')
     expect(cells[1]![2]!.text()).toBe('—')
     for (const td of rows.flatMap((r) => r.findAll('td'))) {
-      expect(td.classes()).toContain('whitespace-nowrap')
+      // name and note cells wrap long text; amount and action cells keep their width
+      const wraps = td.classes().includes('break-words')
+      expect(td.classes().includes('whitespace-nowrap')).toBe(!wraps)
     }
   })
 

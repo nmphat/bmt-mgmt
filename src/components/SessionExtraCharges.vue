@@ -342,7 +342,7 @@ defineExpose({ fetchCharges })
             :data-ds-sign="charge.amount >= 0 ? 'Charge' : 'Refund'"
             class="border-b border-line-divider last:border-b-0"
           >
-            <td class="whitespace-nowrap px-6 py-4 text-base font-bold text-fg-primary">
+            <td class="min-w-[10rem] break-words px-6 py-4 text-base font-bold text-fg-primary">
               {{ charge.display_name }}
             </td>
             <td
@@ -351,7 +351,7 @@ defineExpose({ fetchCharges })
             >
               {{ charge.amount >= 0 ? '+' : '' }}{{ formatCurrency(charge.amount) }}
             </td>
-            <td class="whitespace-nowrap px-6 py-4 text-base text-fg-muted">
+            <td class="min-w-[10rem] break-words px-6 py-4 text-base text-fg-muted">
               {{ charge.note || '—' }}
             </td>
             <td v-if="isAdmin && !isReadOnly" class="whitespace-nowrap px-3 py-4 text-center">

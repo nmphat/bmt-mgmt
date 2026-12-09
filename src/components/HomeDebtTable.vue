@@ -291,15 +291,16 @@ const handlePayGroup = () => {
                 @update:model-value="toggleSelection(member.member_id)"
               />
             </td>
-            <td class="whitespace-nowrap px-6 py-4 text-base">
+            <td class="min-w-[12rem] break-words px-6 py-4 text-base">
               <router-link
                 :to="`/member/${member.member_id}`"
                 class="group flex items-center gap-3 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:ring-offset-2"
               >
                 <Avatar size="32" :initial="member.display_name.charAt(0).toUpperCase()" />
-                <span class="font-medium text-fg-primary transition group-hover:text-fg-brand">{{
-                  member.display_name
-                }}</span>
+                <span
+                  class="min-w-0 font-medium text-fg-primary transition group-hover:text-fg-brand"
+                  >{{ member.display_name }}</span
+                >
               </router-link>
             </td>
             <td class="whitespace-nowrap px-6 py-4 text-center text-base">
