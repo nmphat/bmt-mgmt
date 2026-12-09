@@ -45,7 +45,9 @@ import SectionHeader from '@/components/ui/SectionHeader.vue'
 import Select from '@/components/ui/Select.vue'
 import SessionStatusBadge from '@/components/ui/SessionStatusBadge.vue'
 import StatusIcon from '@/components/ui/StatusIcon.vue'
-import Spinner from '@/components/ui/Spinner.vue'
+import SessionDetailSkeleton from '@/components/skeletons/SessionDetailSkeleton.vue'
+import SkeletonRegion from '@/components/skeletons/SkeletonRegion.vue'
+import { useDelayedFlag } from '@/composables/useDelayedFlag'
 import TableHeaderCell from '@/components/ui/TableHeaderCell.vue'
 import PageContainer from '@/components/ui/PageContainer.vue'
 import PaymentQRModal from '@/components/PaymentQRModal.vue'
@@ -83,6 +85,7 @@ const getBreakdown = (memberId: string) => {
 }
 const snapshots = ref<(CostSnapshot & { display_name: string })[]>([])
 const loading = ref(true)
+const showSkeleton = useDelayedFlag(computed(() => loading.value && !session.value))
 const finalizeLoading = ref(false)
 const showQRModal = ref(false)
 const showCashModal = ref(false)
@@ -956,9 +959,9 @@ onUnmounted(() => {
 
 <template>
   <PageContainer width="Wide" class="session-detail-shell">
-    <div v-if="loading && !session" class="flex justify-center py-12">
-      <Spinner size="48" />
-    </div>
+    <SkeletonRegion v-if="loading && !session">
+      <SessionDetailSkeleton v-if="showSkeleton" />
+    </SkeletonRegion>
 
     <Alert v-else-if="pageError" tone="Danger" aria-live="polite">
       <p class="font-bold">{{ pageError }}</p>

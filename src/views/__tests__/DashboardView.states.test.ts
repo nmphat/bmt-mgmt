@@ -67,14 +67,21 @@ describe('DashboardView (I/O matrix: Sessions admin)', () => {
 })
 
 describe('DashboardView (I/O matrix: Sessions states)', () => {
-  it('loading: Spinner 48 Brand only', async () => {
-    nextResult = new Promise(() => {})
-    const w = await mountDashboard(true)
-    const spinner = w.get('[data-ds="Spinner"]')
-    expect(spinner.attributes('data-ds-size')).toBe('48')
-    expect(spinner.attributes('data-ds-tone')).toBe('Brand')
-    expect(w.find('[data-ds="Empty State"]').exists()).toBe(false)
-    expect(w.find('[data-ds="Session Status Badge"]').exists()).toBe(false)
+  it('loading: skeleton cards after 150 ms, never the empty state, no spinner', async () => {
+    vi.useFakeTimers()
+    try {
+      nextResult = new Promise(() => {})
+      const w = await mountDashboard(true)
+      expect(w.find('[data-ds="Session Card Skeleton"]').exists()).toBe(false)
+      expect(w.find('[data-ds="Empty State"]').exists()).toBe(false)
+      await vi.advanceTimersByTimeAsync(160)
+      expect(w.findAll('[data-ds="Session Card Skeleton"]')).toHaveLength(6)
+      expect(w.find('[data-ds="Spinner"]').exists()).toBe(false)
+      expect(w.find('[data-ds="Empty State"]').exists()).toBe(false)
+      expect(w.find('[data-ds="Session Status Badge"]').exists()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('error: Alert Danger Box, with the empty state below it as today', async () => {

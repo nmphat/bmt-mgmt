@@ -203,20 +203,35 @@ describe('SettingsView (I/O matrix)', () => {
     expect(h.toast.error).toHaveBeenCalledWith(t('settings.requiredError'))
   })
 
-  it.each([
-    ['loading', { loading: true, configs: [] }, 'common.loading'],
-    ['empty', { loading: false, configs: [] }, 'settings.noBanks'],
-  ] as const)('bank list %s: Empty State Plain Left Small', async (_, state, key) => {
-    const w = await mountSettings()
-    Object.assign(h.store, state)
-    await flushPromises()
-    const empty = bankSection(w).get('[data-ds="Empty State"]')
-    expect(empty.attributes('data-ds-style')).toBe('Plain')
-    expect(empty.attributes('data-ds-align')).toBe('Left')
-    expect(empty.attributes('data-ds-size')).toBe('Small')
-    expect(empty.text()).toBe(t(key))
-    expect(bankRows(w)).toHaveLength(0)
+  it('bank list loading: skeleton rows after 150 ms, no empty state', async () => {
+    vi.useFakeTimers()
+    try {
+      const w = await mountSettings()
+      Object.assign(h.store, { loading: true, configs: [] })
+      await flushPromises()
+      expect(bankSection(w).find('[data-ds="List Rows Skeleton"]').exists()).toBe(false)
+      await vi.advanceTimersByTimeAsync(160)
+      expect(bankSection(w).find('[data-ds="List Rows Skeleton"]').exists()).toBe(true)
+      expect(bankSection(w).find('[data-ds="Empty State"]').exists()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
+
+  it.each([['empty', { loading: false, configs: [] }, 'settings.noBanks']] as const)(
+    'bank list %s: Empty State Plain Left Small',
+    async (_, state, key) => {
+      const w = await mountSettings()
+      Object.assign(h.store, state)
+      await flushPromises()
+      const empty = bankSection(w).get('[data-ds="Empty State"]')
+      expect(empty.attributes('data-ds-style')).toBe('Plain')
+      expect(empty.attributes('data-ds-align')).toBe('Left')
+      expect(empty.attributes('data-ds-size')).toBe('Small')
+      expect(empty.text()).toBe(t(key))
+      expect(bankRows(w)).toHaveLength(0)
+    },
+  )
 
   it('bank list: one row per config; the active row shows Badge Small Success inUse', async () => {
     setup({ configs: [bank('1', true), bank('2', false)] })
@@ -307,18 +322,33 @@ describe('SettingsView (I/O matrix)', () => {
     expect(shuttleSection(w).find('form').exists()).toBe(false)
   })
 
-  it.each([
-    ['loading', true, 'common.loading'],
-    ['empty', false, 'shuttle.catalogEmpty'],
-  ] as const)('shuttle list %s', async (_, loading, key) => {
-    const w = await mountSettings()
-    h.shuttle.loading.value = loading
-    await flushPromises()
-    const empty = shuttleSection(w).get('[data-ds="Empty State"]')
-    expect(empty.attributes('data-ds-align')).toBe('Left')
-    expect(empty.attributes('data-ds-size')).toBe('Small')
-    expect(empty.text()).toBe(t(key))
+  it('shuttle list loading: skeleton rows after 150 ms, no empty state', async () => {
+    vi.useFakeTimers()
+    try {
+      const w = await mountSettings()
+      h.shuttle.loading.value = true
+      await flushPromises()
+      expect(shuttleSection(w).find('[data-ds="List Rows Skeleton"]').exists()).toBe(false)
+      await vi.advanceTimersByTimeAsync(160)
+      expect(shuttleSection(w).find('[data-ds="List Rows Skeleton"]').exists()).toBe(true)
+      expect(shuttleSection(w).find('[data-ds="Empty State"]').exists()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
+
+  it.each([['empty', false, 'shuttle.catalogEmpty']] as const)(
+    'shuttle list %s',
+    async (_, loading, key) => {
+      const w = await mountSettings()
+      h.shuttle.loading.value = loading
+      await flushPromises()
+      const empty = shuttleSection(w).get('[data-ds="Empty State"]')
+      expect(empty.attributes('data-ds-align')).toBe('Left')
+      expect(empty.attributes('data-ds-size')).toBe('Small')
+      expect(empty.text()).toBe(t(key))
+    },
+  )
 
   it('shuttle list: rows; clicking the toggle calls toggleActive(st)', async () => {
     const types = [shuttleType('s1', true), shuttleType('s2', false)]

@@ -89,16 +89,22 @@ describe('ProfileView (I/O matrix)', () => {
     },
   )
 
-  it('debt loading: inline loading text with a spinner', async () => {
-    h.debt = new Promise(() => {})
-    const { w } = await mountProfile('member')
-    const header = w.get('[data-ds="Section Header"]')
-    expect(header.attributes('data-ds-style')).toBe('Caps')
-    expect(header.get('h3').text()).toBe(t('profile.myDebt'))
-    const loading = w.findAll('div.text-fg-disabled').find((d) => d.text() === t('common.loading'))!
-    expect(loading.find('svg.animate-spin').exists()).toBe(true)
-    expect(w.find('div.text-xl').exists()).toBe(false)
-    expect(w.find('a[href^="/member/"]').exists()).toBe(false)
+  it('debt loading: a skeleton after 150 ms in place of the figure', async () => {
+    vi.useFakeTimers()
+    try {
+      h.debt = new Promise(() => {})
+      const { w } = await mountProfile('member')
+      const header = w.get('[data-ds="Section Header"]')
+      expect(header.attributes('data-ds-style')).toBe('Caps')
+      expect(header.get('h3').text()).toBe(t('profile.myDebt'))
+      expect(w.find('[data-ds="Skeleton"].h-7').exists()).toBe(false)
+      await vi.advanceTimersByTimeAsync(160)
+      expect(w.find('[data-ds="Skeleton"].h-7').exists()).toBe(true)
+      expect(w.find('div.text-xl').exists()).toBe(false)
+      expect(w.find('a[href^="/member/"]').exists()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('debt > 0: amount in text-fg-danger, unpaidSessions, history link to /member/<id>', async () => {

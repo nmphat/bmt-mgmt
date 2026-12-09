@@ -22,7 +22,9 @@ import PageContainer from '@/components/ui/PageContainer.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import Select from '@/components/ui/Select.vue'
 import SessionStatusBadge from '@/components/ui/SessionStatusBadge.vue'
-import Spinner from '@/components/ui/Spinner.vue'
+import SessionCardSkeleton from '@/components/skeletons/SessionCardSkeleton.vue'
+import SkeletonRegion from '@/components/skeletons/SkeletonRegion.vue'
+import { useDelayedFlag } from '@/composables/useDelayedFlag'
 
 const authStore = useAuthStore()
 const langStore = useLangStore()
@@ -94,6 +96,8 @@ const list = usePagedList<SessionSummary>(async (offset, limit) => {
   return { rows, total: rows[0] ? Number(rows[0].total_count) : 0 }
 })
 const sessions = list.items
+const firstLoad = computed(() => list.loading.value && sessions.value.length === 0)
+const showSkeleton = useDelayedFlag(firstLoad)
 
 async function fetchSessions() {
   if (dateRangeInvalid.value) return
@@ -307,15 +311,26 @@ watch(
       </div>
     </div>
 
-    <div v-if="list.loading.value" class="flex justify-center py-12">
-      <Spinner size="48" tone="Brand" />
-    </div>
+    <!-- first load: a skeleton after 150 ms (nothing before it, never the empty state) -->
+    <SkeletonRegion v-if="firstLoad">
+      <div v-if="showSkeleton" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <SessionCardSkeleton v-for="index in 6" :key="`session-skeleton-${index}`" />
+      </div>
+    </SkeletonRegion>
 
     <EmptyState v-else-if="sessions.length === 0" variant="Card">
       {{ hasAnyFilter ? t('dashboard.noMatches') : t('dashboard.noSessions') }}
     </EmptyState>
 
-    <div v-else class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <!-- changing a filter keeps the rows on screen (dimmed) until the new answer arrives -->
+    <div
+      v-else
+      :aria-busy="list.loading.value"
+      :class="[
+        'grid gap-4 transition-opacity sm:grid-cols-2 lg:grid-cols-3',
+        list.loading.value ? 'opacity-60' : '',
+      ]"
+    >
       <router-link
         v-for="session in sessions"
         :key="session.id"

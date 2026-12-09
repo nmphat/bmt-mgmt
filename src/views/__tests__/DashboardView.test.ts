@@ -206,4 +206,16 @@ describe('DashboardView session list', () => {
     expect(w.get('[data-ds="Alert"]').text()).toContain(t('dashboard.loadError'))
     expect(h.toast.error).toHaveBeenCalledWith(t('dashboard.loadError'))
   })
+
+  it('changing a filter keeps the rows on screen (dimmed) instead of a skeleton until the answer arrives', async () => {
+    h.sessions = { data: [row(1, 1), row(2, 1)], error: null }
+    const { w } = await mountDashboard(true)
+    expect(w.findAll('a[href^="/session/"]')).toHaveLength(2)
+    h.sessions = new Promise(() => {}) as never // next request never answers
+    await w.get('input[type="search"]').setValue('x')
+    await settle()
+    expect(w.findAll('a[href^="/session/"]')).toHaveLength(2)
+    expect(w.find('[data-ds="Session Card Skeleton"]').exists()).toBe(false)
+    expect(w.find('[aria-busy="true"].opacity-60').exists()).toBe(true)
+  })
 })

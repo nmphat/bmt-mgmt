@@ -27,9 +27,13 @@ import Input from '@/components/ui/Input.vue'
 import PageContainer from '@/components/ui/PageContainer.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import SectionHeader from '@/components/ui/SectionHeader.vue'
+import ListRowsSkeleton from '@/components/skeletons/ListRowsSkeleton.vue'
+import SkeletonRegion from '@/components/skeletons/SkeletonRegion.vue'
+import { useDelayedFlag } from '@/composables/useDelayedFlag'
 
 const langStore = useLangStore()
 const bankConfigStore = useBankConfigStore()
+const showBankSkeleton = useDelayedFlag(computed(() => bankConfigStore.loading))
 const toast = useToast()
 const t = computed(() => langStore.t)
 const configs = computed(() => bankConfigStore.configs)
@@ -222,9 +226,9 @@ async function handleDeleteBank(config: BankConfig) {
           </div>
         </form>
 
-        <EmptyState v-if="bankConfigStore.loading" align="Left" size="Small">
-          {{ t('common.loading') }}
-        </EmptyState>
+        <SkeletonRegion v-if="bankConfigStore.loading">
+          <ListRowsSkeleton v-if="showBankSkeleton" :count="2" />
+        </SkeletonRegion>
         <EmptyState v-else-if="configs.length === 0" align="Left" size="Small">
           {{ t('settings.noBanks') }}
         </EmptyState>

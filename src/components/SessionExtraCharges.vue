@@ -14,7 +14,9 @@ import IconButton from '@/components/ui/IconButton.vue'
 import Input from '@/components/ui/Input.vue'
 import SectionHeader from '@/components/ui/SectionHeader.vue'
 import Select from '@/components/ui/Select.vue'
-import Spinner from '@/components/ui/Spinner.vue'
+import ListRowsSkeleton from '@/components/skeletons/ListRowsSkeleton.vue'
+import SkeletonRegion from '@/components/skeletons/SkeletonRegion.vue'
+import { useDelayedFlag } from '@/composables/useDelayedFlag'
 import TableHeaderCell from '@/components/ui/TableHeaderCell.vue'
 
 const props = defineProps<{
@@ -34,6 +36,7 @@ const t = computed(() => langStore.t)
 
 const charges = ref<(ExtraCharge & { display_name: string })[]>([])
 const loading = ref(false)
+const showSkeleton = useDelayedFlag(loading)
 const submitting = ref(false)
 
 const showForm = ref(false)
@@ -275,9 +278,9 @@ defineExpose({ fetchCharges })
     </div>
 
     <!-- ── Loading ── -->
-    <div v-if="loading" class="flex justify-center py-8">
-      <Spinner size="32" />
-    </div>
+    <SkeletonRegion v-if="loading">
+      <ListRowsSkeleton v-if="showSkeleton" :count="2" />
+    </SkeletonRegion>
 
     <!-- ── Load error: say so and offer a retry, never pose as "no charges" ── -->
     <div v-else-if="loadError" class="px-4 py-6" data-testid="charges-error">

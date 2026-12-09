@@ -21,7 +21,9 @@ import PageContainer from '@/components/ui/PageContainer.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import RoleBadge from '@/components/ui/RoleBadge.vue'
 import Select from '@/components/ui/Select.vue'
-import Spinner from '@/components/ui/Spinner.vue'
+import MemberListSkeleton from '@/components/skeletons/MemberListSkeleton.vue'
+import SkeletonRegion from '@/components/skeletons/SkeletonRegion.vue'
+import { useDelayedFlag } from '@/composables/useDelayedFlag'
 import TableHeaderCell from '@/components/ui/TableHeaderCell.vue'
 
 const authStore = useAuthStore()
@@ -30,6 +32,7 @@ const toast = useToast()
 const t = computed(() => langStore.t)
 const members = ref<Member[]>([])
 const loading = ref(true)
+const showSkeleton = useDelayedFlag(loading)
 const actionLoading = ref(false)
 const editingMemberId = ref<string | null>(null)
 const editForm = ref<Partial<Member>>({})
@@ -304,9 +307,9 @@ onMounted(fetchMembers)
       </form>
     </div>
 
-    <div v-if="loading" class="flex justify-center py-12">
-      <Spinner size="48" />
-    </div>
+    <SkeletonRegion v-if="loading">
+      <MemberListSkeleton v-if="showSkeleton" />
+    </SkeletonRegion>
 
     <div v-else class="space-y-4">
       <div v-if="members.length > 0" class="flex flex-col gap-3">

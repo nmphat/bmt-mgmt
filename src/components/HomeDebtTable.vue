@@ -10,8 +10,11 @@ import Checkbox from '@/components/ui/Checkbox.vue'
 import CountPill from '@/components/ui/CountPill.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import Input from '@/components/ui/Input.vue'
-import Spinner from '@/components/ui/Spinner.vue'
 import TableHeaderCell from '@/components/ui/TableHeaderCell.vue'
+import DebtCardSkeleton from '@/components/skeletons/DebtCardSkeleton.vue'
+import DebtRowSkeleton from '@/components/skeletons/DebtRowSkeleton.vue'
+import SkeletonRegion from '@/components/skeletons/SkeletonRegion.vue'
+import { useDelayedFlag } from '@/composables/useDelayedFlag'
 
 const props = defineProps<{
   members: MemberDebtSummary[]
@@ -32,6 +35,9 @@ const emit = defineEmits<{
 
 const langStore = useLangStore()
 const t = computed(() => langStore.t)
+// the first load only: a skeleton after 150 ms, nothing before (never the empty state while loading)
+const firstLoad = computed(() => props.loading && props.members.length === 0)
+const showSkeleton = useDelayedFlag(firstLoad)
 
 const selectedMemberIds = ref<string[]>([])
 
@@ -119,43 +125,11 @@ const handlePayGroup = () => {
 
     <!-- Mobile View (Card Layout) -->
     <div class="block md:hidden space-y-3">
-      <template v-if="loading && members.length === 0">
-        <div
-          v-for="index in 3"
-          :key="`debt-skeleton-${index}`"
-          data-ds="Debt Card Skeleton"
-          data-ds-style="Default"
-          class="flex animate-pulse items-start gap-3 rounded-xl border border-line-divider bg-surface-card p-4 shadow-sm"
-        >
-          <div
-            data-ds="Skeleton Block"
-            data-ds-shape="Checkbox"
-            class="size-6 shrink-0 rounded-sm border border-line-divider bg-surface-muted"
-          ></div>
-          <div class="flex flex-1 flex-col gap-3">
-            <div
-              data-ds="Skeleton Block"
-              data-ds-shape="Line S"
-              class="h-4 w-1/2 rounded-sm bg-surface-muted"
-            ></div>
-            <div
-              data-ds="Skeleton Block"
-              data-ds-shape="Line L"
-              class="h-8 w-2/3 rounded-sm bg-surface-muted"
-            ></div>
-            <div
-              data-ds="Skeleton Block"
-              data-ds-shape="Line S"
-              class="h-4 w-1/3 rounded-sm bg-surface-muted"
-            ></div>
-          </div>
-          <div
-            data-ds="Skeleton Block"
-            data-ds-shape="Button"
-            class="h-11 w-20 shrink-0 rounded-xl bg-surface-muted"
-          ></div>
+      <SkeletonRegion v-if="loading && members.length === 0">
+        <div v-if="showSkeleton" class="space-y-3">
+          <DebtCardSkeleton v-for="index in 4" :key="`debt-skeleton-${index}`" />
         </div>
-      </template>
+      </SkeletonRegion>
 
       <EmptyState
         v-else-if="members.length === 0"
@@ -264,19 +238,11 @@ const handlePayGroup = () => {
           </tr>
         </thead>
         <tbody>
-          <tr
-            v-if="loading && members.length === 0"
-            data-ds="Debt Table Row"
-            data-ds-kind="Loading"
-            data-ds-selected="false"
-            class="border-b border-line-divider last:border-b-0"
-          >
-            <td colspan="5" class="px-6 py-12 text-center">
-              <div class="flex justify-center">
-                <Spinner size="32" />
-              </div>
-            </td>
-          </tr>
+          <template v-if="loading && members.length === 0">
+            <template v-if="showSkeleton">
+              <DebtRowSkeleton v-for="index in 5" :key="`debt-row-skeleton-${index}`" />
+            </template>
+          </template>
           <tr
             v-else-if="members.length === 0"
             data-ds="Debt Table Row"

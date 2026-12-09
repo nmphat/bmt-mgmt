@@ -85,15 +85,22 @@ describe('SessionExtraCharges (I/O matrix)', () => {
   })
 
   // Row: Extra loading / empty
-  it('pending: Spinner 32', async () => {
-    h.queue.push(new Promise(() => {}))
-    setActivePinia(createPinia())
-    const w = mount(SessionExtraCharges, {
-      props: { sessionId: 's1', members, isAdmin: true },
-    })
-    await flushPromises()
-    expect(w.get('[data-ds="Spinner"]').attributes('data-ds-size')).toBe('32')
-    expect(w.find('[data-ds="Empty State"]').exists()).toBe(false)
+  it('pending: skeleton rows after 150 ms, never the empty state', async () => {
+    vi.useFakeTimers()
+    try {
+      h.queue.push(new Promise(() => {}))
+      setActivePinia(createPinia())
+      const w = mount(SessionExtraCharges, {
+        props: { sessionId: 's1', members, isAdmin: true },
+      })
+      await flushPromises()
+      expect(w.find('[data-ds="List Rows Skeleton"]').exists()).toBe(false)
+      await vi.advanceTimersByTimeAsync(160)
+      expect(w.find('[data-ds="List Rows Skeleton"]').exists()).toBe(true)
+      expect(w.find('[data-ds="Empty State"]').exists()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('0 rows: Empty State Plain Center Small with the Receipt icon', async () => {

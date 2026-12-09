@@ -272,12 +272,20 @@ describe('SessionDetailView live costs are for the admin only', () => {
 })
 
 describe('SessionDetailView page states', () => {
-  it('shows the 48 Spinner while the session is loading', async () => {
-    h.pending.add('view_session_summary')
-    const w = await mountDetail('admin')
-    const spinner = w.get('[data-ds="Spinner"]')
-    expect(spinner.attributes('data-ds-size')).toBe('48')
-    expect(spinner.attributes('role')).toBe('status')
+  it('shows the page skeleton (after 150 ms) while the session is loading', async () => {
+    vi.useFakeTimers()
+    try {
+      h.pending.add('view_session_summary')
+      const w = await mountDetail('admin')
+      expect(w.find('[data-ds="Session Detail Skeleton"]').exists()).toBe(false)
+      await vi.advanceTimersByTimeAsync(160)
+      expect(w.find('[data-ds="Session Detail Skeleton"]').exists()).toBe(true)
+      const region = w.get('[data-ds="Skeleton Region"]')
+      expect(region.attributes('role')).toBe('status')
+      expect(w.find('[data-ds="Spinner"]').exists()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('shows an Alert Danger with a refresh Button when the summary query fails, and refetches', async () => {
