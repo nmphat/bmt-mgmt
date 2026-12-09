@@ -86,9 +86,7 @@ async function saveQr() {
 
 onMounted(async () => {
   try {
-    const res = await fetch(
-      `https://api.vietqr.io/v2/${isIOS ? 'ios' : 'android'}-app-deeplinks`,
-    )
+    const res = await fetch(`https://api.vietqr.io/v2/${isIOS ? 'ios' : 'android'}-app-deeplinks`)
     const json = await res.json()
     apps.value = [...(json.apps as DeeplinkApp[])].sort((a, b) => {
       const fa = AUTOFILL_APPS.has(a.appId) ? 1 : 0
@@ -109,50 +107,54 @@ const wallets = [
 </script>
 
 <template>
-  <div class="min-h-screen p-4 max-w-md mx-auto text-sm text-gray-900 dark:text-white">
-    <h1 class="text-xl font-black">Pay lab (spike)</h1>
-    <p class="text-gray-500">
-      {{ activeBank.bank_id }} {{ activeBank.account_number }} · {{ amount }}đ · {{ code }} ·
-      {{ isIOS ? 'iOS' : 'Android' }}
-    </p>
+  <div class="min-h-screen bg-white dark:bg-gray-900">
+    <div class="p-4 max-w-md mx-auto text-sm text-gray-900 dark:text-gray-100">
+      <h1 class="text-xl font-black">Pay lab (spike)</h1>
+      <p class="text-gray-500 dark:text-gray-400">
+        {{ activeBank.bank_id }} {{ activeBank.account_number }} · {{ amount }}đ · {{ code }} ·
+        {{ isIOS ? 'iOS' : 'Android' }}
+      </p>
 
-    <img :src="qrUrl" alt="VietQR" class="w-56 h-56 my-3 mx-auto" />
-    <button class="w-full py-3 rounded-xl bg-indigo-600 text-white font-bold" @click="saveQr">
-      Lưu / chia sẻ ảnh QR
-    </button>
-
-    <h2 class="mt-6 font-bold">Ngân hàng (⭐ = autofill theo doc)</h2>
-    <p v-if="loadError" class="text-red-600">Lỗi tải danh sách: {{ loadError }}</p>
-    <div class="grid grid-cols-3 gap-2 mt-2">
-      <button
-        v-for="app in apps"
-        :key="app.appId"
-        class="flex flex-col items-center gap-1 p-2 rounded-xl border"
-        @click="openApp(app)"
-      >
-        <img :src="app.appLogo" :alt="app.appName" class="w-10 h-10 object-contain" />
-        <span class="text-xs text-center leading-tight">
-          {{ AUTOFILL_APPS.has(app.appId) ? '⭐ ' : '' }}{{ app.appName }}
-        </span>
+      <img :src="qrUrl" alt="VietQR" class="w-56 h-56 my-3 mx-auto" />
+      <button class="w-full py-3 rounded-xl bg-indigo-600 text-white font-bold" @click="saveQr">
+        Lưu / chia sẻ ảnh QR
       </button>
-    </div>
 
-    <h2 class="mt-6 font-bold">Ví điện tử (chưa kiểm chứng, có thể chỉ mở app)</h2>
-    <div class="flex gap-2 mt-2">
-      <button
-        v-for="w in wallets"
-        :key="w.name"
-        class="flex-1 py-2 rounded-xl border font-bold"
-        @click="openWallet(w.scheme)"
-      >
-        {{ w.name }}
-      </button>
-    </div>
-    <p class="text-xs text-gray-500 mt-1">
-      Ví quét được QR VietQR: lưu ảnh rồi dùng "quét từ thư viện" trong ví.
-    </p>
+      <h2 class="mt-6 font-bold">Ngân hàng (⭐ = autofill theo doc)</h2>
+      <p v-if="loadError" class="text-red-600 dark:text-red-400">
+        Lỗi tải danh sách: {{ loadError }}
+      </p>
+      <div class="grid grid-cols-3 gap-2 mt-2">
+        <button
+          v-for="app in apps"
+          :key="app.appId"
+          class="flex flex-col items-center gap-1 p-2 rounded-xl border border-gray-300 bg-white dark:border-gray-600 dark:bg-gray-800"
+          @click="openApp(app)"
+        >
+          <img :src="app.appLogo" :alt="app.appName" class="w-10 h-10 object-contain" />
+          <span class="text-xs text-center leading-tight">
+            {{ AUTOFILL_APPS.has(app.appId) ? '⭐ ' : '' }}{{ app.appName }}
+          </span>
+        </button>
+      </div>
 
-    <h2 class="mt-6 font-bold">Log</h2>
-    <pre class="text-xs whitespace-pre-wrap break-all">{{ log.join('\n') }}</pre>
+      <h2 class="mt-6 font-bold">Ví điện tử (chưa kiểm chứng, có thể chỉ mở app)</h2>
+      <div class="flex gap-2 mt-2">
+        <button
+          v-for="w in wallets"
+          :key="w.name"
+          class="flex-1 py-2 rounded-xl border border-gray-300 bg-white dark:border-gray-600 dark:bg-gray-800 font-bold"
+          @click="openWallet(w.scheme)"
+        >
+          {{ w.name }}
+        </button>
+      </div>
+      <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+        Ví quét được QR VietQR: lưu ảnh rồi dùng "quét từ thư viện" trong ví.
+      </p>
+
+      <h2 class="mt-6 font-bold">Log</h2>
+      <pre class="text-xs whitespace-pre-wrap break-all">{{ log.join('\n') }}</pre>
+    </div>
   </div>
 </template>
