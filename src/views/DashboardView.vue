@@ -3,7 +3,7 @@ import { ref, onMounted, onBeforeUnmount, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { supabase } from '@/lib/supabase'
 import type { SessionSummary } from '@/types'
-import { format } from 'date-fns'
+import { formatTz } from '@/utils/datetime'
 import { vi, enUS } from 'date-fns/locale'
 import { Plus, ChevronRight } from 'lucide-vue-next'
 import { useAuthStore } from '@/stores/auth'
@@ -208,7 +208,11 @@ watch(
             <SessionStatusBadge :status="dsStatus(session.status)" />
           </div>
           <p class="text-sm font-bold capitalize text-fg-secondary">
-            {{ format(new Date(session.session_date), 'EEEE, dd/MM/yyyy', { locale: dateLocale }) }}
+            {{
+              formatTz(session.start_time ?? session.session_date, 'EEEE, dd/MM/yyyy', {
+                locale: dateLocale,
+              })
+            }}
           </p>
         </div>
         <div class="grid grid-cols-2 gap-3 text-sm text-fg-secondary">

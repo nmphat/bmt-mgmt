@@ -119,7 +119,7 @@ describe('CreateSessionView (I/O matrix: Create submit)', () => {
     expect(w.get('#endTime').attributes('aria-invalid')).toBeUndefined()
     expect(w.find('[data-ds="Field Message"][data-ds-tone="Error"]').exists()).toBe(false)
 
-    await w.get('#endTime').setValue('17:00')
+    await w.get('#endTime').setValue('15:00')
     await setValid(w, true) // isolate sessionTimeInvalid from the editor's own check
     expect(submit(w).attributes('disabled')).toBeDefined()
     const endTime = w.get('#endTime')
@@ -127,7 +127,7 @@ describe('CreateSessionView (I/O matrix: Create submit)', () => {
     const msg = w.get('[data-ds="Field Message"][data-ds-tone="Error"]')
     expect(endTime.attributes('aria-describedby')).toBe(msg.attributes('id'))
 
-    await w.get('#endTime').setValue('20:00')
+    await w.get('#endTime').setValue('18:00')
     await setValid(w, true)
     expect(submit(w).attributes('disabled')).toBeUndefined()
     expect(w.get('#endTime').attributes('aria-invalid')).toBeUndefined()

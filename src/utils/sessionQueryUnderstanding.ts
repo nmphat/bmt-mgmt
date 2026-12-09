@@ -1,3 +1,8 @@
+import { toZoned } from '@/utils/datetime'
+
+/** "Now" as wall-clock in the app timezone, so 'hôm qua' / 'tuần này' mean Vietnam's calendar, not the browser's. */
+const nowInAppZone = (): Date => toZoned(new Date())!
+
 export interface SessionQueryUnderstandingResult {
   keyword: string
   parsedStartDate: string | null
@@ -99,7 +104,7 @@ function parseDateToken(token: string): string | null {
   if (dm) {
     const d = Number(dm[1])
     const m = Number(dm[2])
-    const y = new Date().getFullYear()
+    const y = nowInAppZone().getFullYear()
     if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
       return `${y}-${formatDatePart(m)}-${formatDatePart(d)}`
     }
@@ -156,7 +161,7 @@ function parseDateToken(token: string): string | null {
   const viMonthOnly = normalized.match(/(?:thang|thg)\s*(\d{1,2})\b/)
   if (viMonthOnly) {
     const month = Number(viMonthOnly[1])
-    const year = new Date().getFullYear()
+    const year = nowInAppZone().getFullYear()
     if (month >= 1 && month <= 12) {
       return `${year}-${formatDatePart(month)}-01`
     }
@@ -167,7 +172,7 @@ function parseDateToken(token: string): string | null {
   )
   if (monthWordOnly && monthWordOnly[1]) {
     const month = monthMap[monthWordOnly[1]]
-    const year = new Date().getFullYear()
+    const year = nowInAppZone().getFullYear()
     if (month) {
       return `${year}-${formatDatePart(month)}-01`
     }
@@ -176,7 +181,7 @@ function parseDateToken(token: string): string | null {
   return null
 }
 
-function getWeekRangeMonday(now = new Date()) {
+function getWeekRangeMonday(now = nowInAppZone()) {
   const current = new Date(now)
   const day = current.getDay()
   const mondayOffset = day === 0 ? -6 : 1 - day
@@ -240,7 +245,7 @@ export function understandSessionQuery(raw: string): SessionQueryUnderstandingRe
     const monthOnlyVi = normalized.match(/(?:thang|thg)\s*(\d{1,2})\b/)
     if (monthOnlyVi) {
       const month = Number(monthOnlyVi[1])
-      const year = new Date().getFullYear()
+      const year = nowInAppZone().getFullYear()
       if (month >= 1 && month <= 12) {
         const range = buildMonthRange(year, month)
         parsedStartDate = range.from
@@ -288,7 +293,7 @@ export function understandSessionQuery(raw: string): SessionQueryUnderstandingRe
   }
 
   if (!parsedStartDate) {
-    const now = new Date()
+    const now = nowInAppZone()
 
     if (/\b(hom nay|today)\b/i.test(normalized)) {
       const iso = toIsoDate(now)

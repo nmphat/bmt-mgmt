@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
 import { supabase } from '@/lib/supabase'
+import { formatDisplayDate } from '@/utils/dateFormatters'
 import { useToast } from 'vue-toastification'
 import { useLangStore } from '@/stores/lang'
 import { DollarSign, CircleCheckBig, ArrowLeft } from 'lucide-vue-next'
@@ -254,7 +255,7 @@ useModalA11y(
                     {{ s.session_title }}
                   </div>
                   <div class="text-xs text-fg-muted">
-                    {{ new Date(s.start_time).toLocaleDateString() }}
+                    {{ formatDisplayDate(s.start_time, langStore.currentLang) }}
                   </div>
                 </div>
                 <div class="text-right">

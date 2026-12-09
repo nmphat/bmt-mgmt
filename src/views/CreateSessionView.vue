@@ -6,6 +6,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useLangStore } from '@/stores/lang'
 import { useToast } from 'vue-toastification'
 import { ChevronLeft } from 'lucide-vue-next'
+import { lastSundayYmd, zonedTimeToIso } from '@/utils/datetime'
 import CourtBookingEditor from '@/components/session/CourtBookingEditor.vue'
 import Button from '@/components/ui/Button.vue'
 import FieldMessage from '@/components/ui/FieldMessage.vue'
@@ -23,9 +24,10 @@ const t = computed(() => langStore.t)
 
 const form = ref({
   title: '',
-  date: new Date().toISOString().split('T')[0],
-  startTime: '18:00',
-  endTime: '20:00',
+  // Default: the most recent Sunday (today if it is Sunday), 16:00-18:00 — the usual playing slot.
+  date: lastSundayYmd(),
+  startTime: '16:00',
+  endTime: '18:00',
   courtFee: 0,
 })
 
@@ -79,13 +81,8 @@ const intervalPreview = computed(() => {
   return minutes > 0 ? Math.ceil(minutes / 30) : 0
 })
 
-const startDateTime = computed(() => {
-  return `${form.value.date}T${form.value.startTime}:00+07:00`
-})
-
-const endDateTime = computed(() => {
-  return `${form.value.date}T${form.value.endTime}:00+07:00`
-})
+const startDateTime = computed(() => zonedTimeToIso(form.value.date, form.value.startTime))
+const endDateTime = computed(() => zonedTimeToIso(form.value.date, form.value.endTime))
 
 const sessionTimeInvalid = computed(() => startDateTime.value >= endDateTime.value)
 
@@ -104,12 +101,12 @@ async function createSession() {
 
   try {
     loading.value = true
-    const startTime = new Date(startDateTime.value).toISOString()
-    const endTime = new Date(endDateTime.value).toISOString()
+    const startTime = startDateTime.value
+    const endTime = endDateTime.value
     const pBookings = bookings.value.map((b) => ({
       court_name: b.court_name,
-      start_time: new Date(`${form.value.date}T${b.start_time}:00+07:00`).toISOString(),
-      end_time: new Date(`${form.value.date}T${b.end_time}:00+07:00`).toISOString(),
+      start_time: zonedTimeToIso(form.value.date, b.start_time),
+      end_time: zonedTimeToIso(form.value.date, b.end_time),
       price_per_hour: b.price_per_hour,
     }))
 

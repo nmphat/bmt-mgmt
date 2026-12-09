@@ -13,7 +13,7 @@ import type {
   CourtBooking,
   CourtBookingDraft,
 } from '@/types'
-import { format } from 'date-fns'
+import { formatTz, hmTz, ymdTz, zonedTimeToIso } from '@/utils/datetime'
 import { vi, enUS } from 'date-fns/locale'
 import { useLangStore } from '@/stores/lang'
 import {
@@ -527,11 +527,8 @@ function openCashPayment(snapshot: CostSnapshot, name: string) {
   showCashModal.value = true
 }
 
-/** Convert ISO UTC string → "HH:mm" in Vietnam timezone (UTC+7) */
-function toVNHHmm(iso: string): string {
-  const vnMs = new Date(iso).getTime() + 7 * 3600 * 1000
-  return new Date(vnMs).toISOString().slice(11, 16)
-}
+/** ISO instant → "HH:mm" in the app timezone (config/timezone.ts). */
+const toVNHHmm = hmTz
 
 function startEditing() {
   if (!session.value) return
@@ -581,15 +578,13 @@ async function saveSession() {
     isSavingSession.value = true
     actionError.value = ''
 
-    // Compute UTC start/end from VN HH:mm — use separate dates so cross-midnight works
-    const vnDate = (iso: string) =>
-      new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(iso))
-    const startDate = vnDate(session.value!.start_time)
-    const endDate = vnDate(session.value!.end_time)
-    const newStartUTC = new Date(`${startDate}T${sessionForm.value.session_start}:00+07:00`)
-    const newEndUTC = new Date(`${endDate}T${sessionForm.value.session_end}:00+07:00`)
+    // Compute UTC start/end from app-timezone HH:mm — use separate dates so cross-midnight works
+    const startDate = ymdTz(session.value!.start_time)
+    const endDate = ymdTz(session.value!.end_time)
+    const newStartIso = zonedTimeToIso(startDate, sessionForm.value.session_start)
+    const newEndIso = zonedTimeToIso(endDate, sessionForm.value.session_end)
 
-    if (newEndUTC <= newStartUTC) {
+    if (new Date(newEndIso) <= new Date(newStartIso)) {
       toast.error(t.value('createSession.endTimeError'))
       return
     }
@@ -603,12 +598,12 @@ async function saveSession() {
       p_title: sessionForm.value.title,
       p_status: sessionForm.value.status,
       p_court_fee_addon: sessionForm.value.court_fee_addon,
-      p_start_time: newStartUTC.toISOString(),
-      p_end_time: newEndUTC.toISOString(),
+      p_start_time: newStartIso,
+      p_end_time: newEndIso,
       p_bookings: courtBookingDrafts.value.map((b) => ({
         court_name: b.court_name,
-        start_time: new Date(`${startDate}T${b.start_time}:00+07:00`).toISOString(),
-        end_time: new Date(`${endDate}T${b.end_time}:00+07:00`).toISOString(),
+        start_time: zonedTimeToIso(startDate, b.start_time),
+        end_time: zonedTimeToIso(endDate, b.end_time),
         price_per_hour: b.price_per_hour,
       })),
     })
@@ -793,7 +788,7 @@ const formatCurrency = (value: unknown) => {
 }
 
 const formatTime = (isoString: string) => {
-  return format(new Date(isoString), 'HH:mm')
+  return hmTz(isoString)
 }
 
 const presentIntervalCount = (memberId: string) => {
@@ -804,7 +799,7 @@ const isRegistrationAbsent = (reg: SessionRegistration) =>
   intervals.value.length > 0 && presentIntervalCount(reg.member_id) === 0
 
 const formatSessionDate = (isoString: string) => {
-  return format(new Date(isoString), 'EEEE, dd/MM/yyyy', { locale: dateLocale.value })
+  return formatTz(isoString, 'EEEE, dd/MM/yyyy', { locale: dateLocale.value })
 }
 
 const STATUS_DS = {

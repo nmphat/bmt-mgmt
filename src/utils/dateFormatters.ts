@@ -1,16 +1,16 @@
 import { format, parseISO } from 'date-fns'
+import { toZoned } from '@/utils/datetime'
 import type { Locale } from '@/locales/messages'
 
 function toDate(input: string | Date | null | undefined): Date | null {
   if (!input) return null
-  if (input instanceof Date) return input
-
   // Keep date-only values stable across timezones.
-  if (/^\d{4}-\d{2}-\d{2}$/.test(input)) {
+  if (typeof input === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input)) {
     return parseISO(input)
   }
 
-  return new Date(input)
+  // Instants are shown as wall-clock in the app timezone, never the browser's.
+  return toZoned(input)
 }
 
 function getDatePattern(lang: Locale): string {

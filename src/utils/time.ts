@@ -5,6 +5,8 @@
  * Output: "16:00 - 17:00; 18:00 - 18:30"
  */
 
+import { hmTz } from '@/utils/datetime'
+
 interface TimeInterval {
   start_time: string // ISO string or 'HH:mm'
   end_time: string // ISO string or 'HH:mm'
@@ -16,10 +18,8 @@ export function mergeTimeIntervals(intervals: TimeInterval[]): string {
   // Normalize to HH:mm
   const formatTime = (time: string) => {
     if (!time) return ''
-    if (time.includes('T')) {
-      const timePart = time.split('T')[1]
-      return timePart ? timePart.substring(0, 5) : ''
-    }
+    // An ISO instant carries a UTC offset: convert it, never slice its text (that printed UTC).
+    if (time.includes('T')) return hmTz(time)
     return time.substring(0, 5)
   }
 

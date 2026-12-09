@@ -7,7 +7,7 @@ import { useLangStore } from '@/stores/lang'
 import { ArrowLeft, CreditCard, QrCode } from 'lucide-vue-next'
 import PaymentQRModal from '@/components/PaymentQRModal.vue'
 import { useToast } from 'vue-toastification'
-import { format } from 'date-fns'
+import { formatTz } from '@/utils/datetime'
 import { vi, enUS } from 'date-fns/locale'
 import { mergeTimeIntervals } from '@/utils/time'
 import Button from '@/components/ui/Button.vue'
@@ -315,9 +315,7 @@ onMounted(fetchMemberDetails)
                   {{ session.session_title }}
                 </h2>
                 <p class="mt-1 text-sm text-fg-muted">
-                  {{
-                    format(new Date(session.start_time), 'dd/MM/yyyy HH:mm', { locale: dateLocale })
-                  }}
+                  {{ formatTz(session.start_time, 'dd/MM/yyyy HH:mm', { locale: dateLocale }) }}
                 </p>
               </div>
               <PaymentStatusBadge
@@ -429,11 +427,7 @@ onMounted(fetchMemberDetails)
                     {{ session.session_title }}
                   </div>
                   <div class="text-sm text-fg-muted">
-                    {{
-                      format(new Date(session.start_time), 'dd/MM/yyyy HH:mm', {
-                        locale: dateLocale,
-                      })
-                    }}
+                    {{ formatTz(session.start_time, 'dd/MM/yyyy HH:mm', { locale: dateLocale }) }}
                   </div>
                 </td>
                 <td class="px-6 py-4 whitespace-nowrap text-right text-base text-fg-muted">
