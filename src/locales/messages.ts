@@ -1,6 +1,7 @@
 export const messages = {
   vi: {
     common: {
+      retry: 'Thử lại',
       save: 'Lưu',
       cancel: 'Hủy',
       close: 'Đóng',
@@ -344,6 +345,7 @@ export const messages = {
       prefix: 'Nợ',
     },
     extraCharge: {
+      loadError: 'Không tải được danh sách chi phí thêm.',
       title: 'Chi phí khác',
       addCharge: 'Thêm phí',
       amount: 'Số tiền',
@@ -429,6 +431,7 @@ export const messages = {
   },
   en: {
     common: {
+      retry: 'Try again',
       save: 'Save',
       cancel: 'Cancel',
       close: 'Close',
@@ -773,6 +776,7 @@ export const messages = {
       prefix: 'Debt',
     },
     extraCharge: {
+      loadError: 'Could not load the extra charges.',
       title: 'Extra charges',
       addCharge: 'Add charge',
       amount: 'Amount',

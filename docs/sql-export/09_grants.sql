@@ -93,3 +93,10 @@ REVOKE EXECUTE ON FUNCTION public.batch_add_members_to_session(uuid, uuid[]) FRO
 
 GRANT  EXECUTE ON FUNCTION public.add_member_to_session_full_presence(uuid, uuid) TO authenticated;
 GRANT  EXECUTE ON FUNCTION public.batch_add_members_to_session(uuid, uuid[]) TO authenticated;
+
+REVOKE EXECUTE ON FUNCTION public.add_session_extra_charge(uuid, uuid, numeric, text) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.delete_session_extra_charge(uuid) FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION public.add_session_extra_charge(uuid, uuid, numeric, text) TO authenticated;
+GRANT  EXECUTE ON FUNCTION public.delete_session_extra_charge(uuid) TO authenticated;
+REVOKE EXECUTE ON FUNCTION public.list_session_extra_charges(uuid) FROM PUBLIC;
+GRANT  EXECUTE ON FUNCTION public.list_session_extra_charges(uuid) TO anon, authenticated;

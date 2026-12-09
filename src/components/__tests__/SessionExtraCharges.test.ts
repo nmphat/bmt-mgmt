@@ -10,31 +10,20 @@ vi.mock('@/composables/useConfirm', () => ({
   confirmAction: (...a: unknown[]) => confirmMock(...a),
 }))
 
-// One Supabase chain builder per `from()` call; each chain resolves with the next queued result (default: the
-// charges list). The record keeps the chain for exact payload assertions.
+// RPC mock: each call resolves with the next queued result (default: the charges list) and is recorded.
 const h = vi.hoisted(() => ({
   charges: [] as any[],
   queue: [] as any[],
-  chains: [] as { table: string; calls: { m: string; args: any[] }[] }[],
+  calls: [] as { fn: string; args: any }[],
   toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
 }))
 
 vi.mock('@/lib/supabase', () => ({
   supabase: {
-    from: vi.fn((table: string) => {
-      const record = { table, calls: [] as { m: string; args: any[] }[] }
-      h.chains.push(record)
+    rpc: vi.fn((fn: string, args: any) => {
+      h.calls.push({ fn, args })
       const result = h.queue.length ? h.queue.shift() : { data: h.charges, error: null }
-      const builder: any = {}
-      for (const method of ['select', 'eq', 'order', 'insert', 'delete']) {
-        builder[method] = vi.fn((...args: any[]) => {
-          record.calls.push({ m: method, args })
-          return builder
-        })
-      }
-      builder.then = (resolve: any, reject: any) =>
-        (result instanceof Promise ? result : Promise.resolve(result)).then(resolve, reject)
-      return builder
+      return result instanceof Promise ? result : Promise.resolve(result)
     }),
   },
 }))
@@ -48,11 +37,7 @@ const members: Member[] = [
 ]
 const charge = { id: 'c1', session_id: 's1', member_id: 'm1', amount: 20000, note: 'Nước' }
 const refund = { id: 'c2', session_id: 's1', member_id: 'm2', amount: -5000, note: '' }
-const FETCH_CALLS = [
-  { m: 'select', args: ['*, member:members(display_name)'] },
-  { m: 'eq', args: ['session_id', 's1'] },
-  { m: 'order', args: ['created_at', { ascending: true }] },
-]
+const FETCH = { fn: 'list_session_extra_charges', args: { p_session_id: 's1' } }
 
 async function mountCharges(props: { isAdmin?: boolean; isReadOnly?: boolean } = {}) {
   setActivePinia(createPinia())
@@ -70,7 +55,7 @@ const addToggle = (w: W) =>
 beforeEach(() => {
   h.charges = []
   h.queue = []
-  h.chains = []
+  h.calls = []
   vi.clearAllMocks()
 })
 afterEach(() => vi.unstubAllGlobals())
@@ -79,16 +64,23 @@ describe('SessionExtraCharges (I/O matrix)', () => {
   // Row: Extra fetch
   it('fetches the session charges on mount', async () => {
     await mountCharges()
-    expect(h.chains).toEqual([{ table: 'session_extra_charges', calls: FETCH_CALLS }])
+    expect(h.calls).toEqual([FETCH])
   })
 
-  it('fetch error is logged and the list stays empty', async () => {
+  it('fetch error: shows an error with Retry (not the empty state), retry refetches', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     h.queue.push({ data: null, error: { message: 'down' } })
     const w = await mountCharges()
     expect(log).toHaveBeenCalledWith('Error fetching extra charges:', { message: 'down' })
     expect(w.find('[data-ds="Extra Charge Item"]').exists()).toBe(false)
-    expect(w.get('[data-ds="Empty State"]').text()).toBe(t('extraCharge.noCharges'))
+    expect(w.find('[data-ds="Empty State"]').exists()).toBe(false)
+    expect(w.get('[data-testid="charges-error"]').text()).toContain(t('extraCharge.loadError'))
+    h.charges = [{ ...charge, display_name: 'An' }]
+    await w.get('[data-testid="charges-error"] button').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="charges-error"]').exists()).toBe(false)
+    expect(w.findAll('[data-ds="Extra Charge Item"]')).toHaveLength(1)
+    expect(h.calls.filter((c) => c.fn === 'list_session_extra_charges')).toHaveLength(2)
     log.mockRestore()
   })
 
@@ -118,8 +110,8 @@ describe('SessionExtraCharges (I/O matrix)', () => {
   // Row: Extra rows
   it('charge and refund: Item and Table Row Sign, tone and note or dash', async () => {
     h.charges = [
-      { ...charge, member: { display_name: 'An' } },
-      { ...refund, member: { display_name: 'Binh' } },
+      { ...charge, display_name: 'An' },
+      { ...refund, display_name: 'Binh' },
     ]
     const w = await mountCharges()
 
@@ -171,7 +163,7 @@ describe('SessionExtraCharges (I/O matrix)', () => {
     { name: 'guest', props: { isAdmin: false } },
     { name: 'read only', props: { isAdmin: true, isReadOnly: true } },
   ])('$name: no add button and no delete', async ({ props }) => {
-    h.charges = [{ ...charge, member: { display_name: 'An' } }]
+    h.charges = [{ ...charge, display_name: 'An' }]
     const w = await mountCharges(props)
     expect(addToggle(w)).toBeUndefined()
     expect(w.find(`button[aria-label="${t('common.delete')}"]`).exists()).toBe(false)
@@ -197,13 +189,11 @@ describe('SessionExtraCharges (I/O matrix)', () => {
     await form.trigger('submit')
     await flushPromises()
 
-    expect(h.chains[1]).toEqual({
-      table: 'session_extra_charges',
-      calls: [
-        { m: 'insert', args: [{ session_id: 's1', member_id: 'm1', amount: 20000, note: 'x' }] },
-      ],
+    expect(h.calls[1]).toEqual({
+      fn: 'add_session_extra_charge',
+      args: { p_session_id: 's1', p_member_id: 'm1', p_amount: 20000, p_note: 'x' },
     })
-    expect(h.chains[2]).toEqual({ table: 'session_extra_charges', calls: FETCH_CALLS })
+    expect(h.calls[2]).toEqual(FETCH)
     expect(w.emitted('changed')).toEqual([[]])
     expect(w.find('[data-ds="Extra Charge Form"]').exists()).toBe(false)
   })
@@ -234,7 +224,7 @@ describe('SessionExtraCharges (I/O matrix)', () => {
   // Row: Extra delete
   it('delete confirmed: deletes by id and emits changed', async () => {
     confirmMock.mockResolvedValue(true)
-    h.charges = [{ ...charge, member: { display_name: 'An' } }]
+    h.charges = [{ ...charge, display_name: 'An' }]
     const w = await mountCharges()
     const del = w.get(`tr button[aria-label="${t('common.delete')}"]`)
     expect(del.attributes('data-ds')).toBe('Icon Button')
@@ -243,30 +233,24 @@ describe('SessionExtraCharges (I/O matrix)', () => {
     await del.trigger('click')
     await flushPromises()
     expect(confirmMock.mock.calls.at(-1)![0]).toBe(t('extraCharge.deleteConfirm'))
-    expect(h.chains[1]).toEqual({
-      table: 'session_extra_charges',
-      calls: [
-        { m: 'delete', args: [] },
-        { m: 'eq', args: ['id', 'c1'] },
-      ],
-    })
+    expect(h.calls[1]).toEqual({ fn: 'delete_session_extra_charge', args: { p_id: 'c1' } })
     expect(w.emitted('changed')).toEqual([[]])
   })
 
   it('delete cancelled: no call', async () => {
     confirmMock.mockResolvedValue(false)
-    h.charges = [{ ...charge, member: { display_name: 'An' } }]
+    h.charges = [{ ...charge, display_name: 'An' }]
     const w = await mountCharges()
     await w.get(`[data-ds="Extra Charge Item"] button`).trigger('click')
     await flushPromises()
-    expect(h.chains).toHaveLength(1)
+    expect(h.calls).toHaveLength(1)
     expect(w.emitted('changed')).toBeUndefined()
   })
 
   it('delete error shows a toast', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     confirmMock.mockResolvedValue(true)
-    h.charges = [{ ...charge, member: { display_name: 'An' } }]
+    h.charges = [{ ...charge, display_name: 'An' }]
     const w = await mountCharges()
     h.queue.push({ data: null, error: { message: 'delete failed' } })
     await w.get(`tr button[aria-label="${t('common.delete')}"]`).trigger('click')
