@@ -91,12 +91,11 @@ const endDateTime = computed(() => zonedTimeToIso(form.value.date, form.value.en
 
 const sessionTimeInvalid = computed(() => startDateTime.value >= endDateTime.value)
 
-// Usual playing slots; one tap fills both times. Court slots that still match the old window follow (see the watch above).
+// Usual playing slots (even hours); one tap fills both times. Court slots that still match the old window follow (see the watch above).
 const TIME_PRESETS = [
   { start: '16:00', end: '18:00' },
-  { start: '17:00', end: '19:00' },
   { start: '18:00', end: '20:00' },
-  { start: '19:00', end: '21:00' },
+  { start: '20:00', end: '22:00' },
 ]
 function applyPreset(p: { start: string; end: string }) {
   form.value.startTime = p.start

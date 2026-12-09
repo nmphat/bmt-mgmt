@@ -93,10 +93,10 @@ describe('CreateSessionView (I/O matrix: Create submit)', () => {
 
   it('a quick-time chip fills both times and shows as pressed', async () => {
     const w = await mountCreate()
-    await w.get('[data-testid="preset-19:00"]').trigger('click')
-    expect((w.get('#startTime').element as HTMLInputElement).value).toBe('19:00')
-    expect((w.get('#endTime').element as HTMLInputElement).value).toBe('21:00')
-    expect(w.get('[data-testid="preset-19:00"]').attributes('aria-pressed')).toBe('true')
+    await w.get('[data-testid="preset-20:00"]').trigger('click')
+    expect((w.get('#startTime').element as HTMLInputElement).value).toBe('20:00')
+    expect((w.get('#endTime').element as HTMLInputElement).value).toBe('22:00')
+    expect(w.get('[data-testid="preset-20:00"]').attributes('aria-pressed')).toBe('true')
     expect(w.get('[data-testid="preset-16:00"]').attributes('aria-pressed')).toBe('false')
   })
 
