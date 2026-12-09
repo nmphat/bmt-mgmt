@@ -197,7 +197,8 @@ async function ensureBankConfig() {
   }
 }
 
-// Watch for modal show/hide to start/stop polling
+// Watch for modal show/hide to start/stop polling. `immediate`: Home creates the modal already open (v-if + :show), so
+// without it the bank account was never loaded (QR `<img src="">`) and polling never started.
 watch(
   () => props.show,
   async (newShow) => {
@@ -212,6 +213,7 @@ watch(
       }
     }
   },
+  { immediate: true },
 )
 
 // Cleanup on unmount
