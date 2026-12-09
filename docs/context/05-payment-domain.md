@@ -173,10 +173,14 @@ Khi `sessions.status != 'open'`. Raise EXCEPTION nếu vi phạm.
 
 **Features:**
 
-- Hiển thị QR VietQR với đúng amount và nội dung chuyển khoản
-- Copy code vào clipboard
-- Share via Web Share API (cả QR image nếu browser hỗ trợ)
-- Hiện tại `PaymentView` chủ yếu là trang share/public QR tĩnh. Polling trạng thái thanh toán đang được dùng chủ yếu trong `PaymentQRModal` qua `usePaymentPolling`.
+- Số tiền hiển thị/encode vào QR lấy từ DB (`check_qr_status.remaining`), không tin `amount` trên URL. `amount` trên URL chỉ để validate link và làm fallback (link cũ, RPC lỗi, mã không tồn tại).
+- Polling `check_qr_status` (2s, `usePaymentPolling`) + kiểm tra lại ngay khi tab quay lại từ app ngân hàng (`visibilitychange`). Khi `success` → màn "Thanh toán thành công", ẩn QR.
+- QR VietQR, copy nội dung CK, nút **Lưu ảnh QR** (share sheet chỉ gửi file PNG; fallback `<a download>`), nút Chia sẻ (link + ảnh nếu tạo được), khối chuyển khoản thủ công (ngân hàng, STK có copy, chủ TK).
+- **Mở app ngân hàng (chỉ mobile):** `src/utils/bankDeeplink.ts` dựng `https://dl.vietqr.io/pay?app=..&ba=STK@mã_NH&am=..&tn=..&bn=..&url=..`; danh sách app lấy từ `api.vietqr.io/v2/{ios|android}-app-deeplinks` (`useBankApps`).
+  - Chỉ 5 app có autofill: `mb, icb, bidv, acb, ocb` (nhãn "Điền sẵn"). App khác chỉ mở app, nội dung CK được copy sẵn.
+  - `url=` (return URL) **bắt buộc**, thiếu thì không autofill (đã test trên MB). `ba` = STK@mã ngân hàng **nhận tiền** (`bank_config.bank_id` viết thường).
+  - Dịch vụ miễn phí của bên thứ ba, giới hạn vài lần/phút/IP và có thể bị tắt → luôn giữ QR + copy làm dự phòng.
+- Ảnh QR lấy từ `https://img.vietqr.io/image/...svg` (`src/utils/vietqr.ts`). Không dùng `.png`: nó là 301 sang `.svg` và redirect không có CORS nên `fetch()` thất bại. Ảnh PNG để chia sẻ được vẽ lại từ SVG bằng canvas (`qrPngBlob`).
 
 ---
 
