@@ -50,11 +50,7 @@ const router = createRouter({
       path: '/pay',
       name: 'payment',
       component: () => import('../views/PaymentView.vue'),
-    },
-    {
-      path: '/pay-lab', // SPIKE
-      name: 'pay-lab',
-      component: () => import('../views/PayLabView.vue'),
+      meta: { standalone: true }, // guest page: no app header / bottom nav
     },
     {
       path: '/profile',

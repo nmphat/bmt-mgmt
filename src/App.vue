@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import AppHeader from '@/components/AppHeader.vue'
 import BottomNav from '@/components/BottomNav.vue'
 
 const authStore = useAuthStore()
+const route = useRoute()
+const standalone = computed(() => route.meta.standalone === true)
 
 onMounted(async () => {
   await authStore.initialize()
@@ -13,7 +16,7 @@ onMounted(async () => {
 
 <template>
   <div class="min-h-screen bg-gray-50">
-    <AppHeader />
+    <AppHeader v-if="!standalone" />
 
     <!--
       Fixed-layer contract:
@@ -22,11 +25,11 @@ onMounted(async () => {
       - Modal/sheet overlays and footers: above fixed bars.
       - Toasts: above non-modal fixed bars, offset on mobile so they do not cover nav/group CTAs.
     -->
-    <main class="app-main-safe">
+    <main :class="{ 'app-main-safe': !standalone }">
       <router-view />
     </main>
 
-    <BottomNav />
+    <BottomNav v-if="!standalone" />
   </div>
 </template>
 
