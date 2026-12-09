@@ -165,3 +165,6 @@ REVOKE EXECUTE ON FUNCTION public.set_app_setting(text,text) FROM PUBLIC, anon;
 GRANT  EXECUTE ON FUNCTION public.set_app_setting(text,text) TO authenticated;
 REVOKE EXECUTE ON FUNCTION public.get_app_settings() FROM PUBLIC;
 GRANT  EXECUTE ON FUNCTION public.get_app_settings() TO anon, authenticated;
+
+REVOKE EXECUTE ON FUNCTION public.list_sessions(text,text[],uuid[],date,date,text,integer,integer,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.list_sessions(text,text[],uuid[],date,date,text,integer,integer,text) TO anon, authenticated;

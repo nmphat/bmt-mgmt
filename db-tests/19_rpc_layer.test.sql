@@ -116,6 +116,21 @@ SELECT login_as('authenticated', '11111111-1111-1111-1111-111111111111');
 SELECT assert_raises($$SELECT cancel_session('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa')$$, 'đang mở', 'a finalised session cannot be cancelled');
 RESET ROLE;
 
+-- ── Session list: filters, OR over people, Vietnam days, no money, anon sees finalised only ──
+SELECT login_as('authenticated', '11111111-1111-1111-1111-111111111111');
+SELECT assert_eq((SELECT max(total_count)::int FROM list_sessions()), 1, 'admin lists the one fixture session');
+SELECT assert_eq((SELECT max(total_count)::int FROM list_sessions(NULL, NULL, ARRAY['22222222-2222-2222-2222-222222222222']::uuid[])), 1, 'filter by a registered member finds the session');
+SELECT assert_eq((SELECT max(total_count)::int FROM list_sessions(NULL, NULL, ARRAY['22222222-2222-2222-2222-222222222222','11111111-1111-1111-1111-111111111111']::uuid[])), 1, 'OR: one matching member is enough, the session is not counted twice');
+SELECT assert_eq((SELECT count(*)::int FROM list_sessions(NULL, NULL, ARRAY['11111111-1111-1111-1111-111111111111']::uuid[])), 0, 'filter by a member who is not registered finds nothing');
+SELECT assert_eq((SELECT count(*)::int FROM list_sessions(NULL, NULL, NULL, '2026-09-01', '2026-09-01')), 1, 'date range uses the Vietnam day (18:00 VN on 2026-09-01)');
+SELECT assert_eq((SELECT count(*)::int FROM list_sessions(NULL, NULL, NULL, '2026-09-02', '2026-09-30')), 0, 'date range excludes other days');
+SELECT assert_eq((SELECT count(*)::int FROM list_sessions('zzzz-nothing')), 0, 'search with no match returns nothing');
+RESET ROLE;
+SELECT login_as('anon');
+SELECT assert_eq((SELECT count(*)::int FROM list_sessions()), 1, 'anon sees the session once it is finalised');
+SELECT assert_eq((SELECT count(*)::int FROM list_sessions(NULL, ARRAY['open','cancelled'])), 0, 'anon cannot ask for open / cancelled sessions');
+RESET ROLE;
+
 -- ── Settings and shuttle types ──
 SELECT login_as('authenticated', '11111111-1111-1111-1111-111111111111');
 SELECT assert_raises($$SELECT set_app_setting('app_timezone','Mars/Base')$$, 'Múi giờ', 'an unknown time zone is refused');
