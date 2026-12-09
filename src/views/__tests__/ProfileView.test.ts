@@ -26,7 +26,6 @@ vi.mock('@/lib/supabase', () => {
   }
   return {
     supabase: { from: vi.fn(() => builder), auth: { signOut: vi.fn() } },
-    detachSupabaseVisibilityHandler: vi.fn(),
   }
 })
 vi.mock('@/composables/useBankConfig', () => ({ useBankConfig: () => h.bank }))

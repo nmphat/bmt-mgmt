@@ -56,7 +56,6 @@ vi.mock('@/lib/supabase', async () => {
         },
       },
     }),
-    detachSupabaseVisibilityHandler: () => {},
   }
 })
 

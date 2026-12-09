@@ -23,7 +23,6 @@ vi.mock('@/lib/supabase', () => ({
       }),
     }),
   },
-  detachSupabaseVisibilityHandler: vi.fn(),
 }))
 
 import { useAuthStore } from '@/stores/auth'

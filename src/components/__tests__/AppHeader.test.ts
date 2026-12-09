@@ -29,7 +29,6 @@ vi.mock('@/lib/supabase', () => ({
     }),
     auth: { signOut: vi.fn(async () => ({ error: null })) },
   },
-  detachSupabaseVisibilityHandler: vi.fn(),
 }))
 
 const t = (key: string, params?: Record<string, unknown>) => useLangStore().t(key, params as any)

@@ -1,6 +1,6 @@
 import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
-import { supabase, detachSupabaseVisibilityHandler } from '@/lib/supabase'
+import { supabase } from '@/lib/supabase'
 import type { User, Subscription } from '@supabase/supabase-js'
 
 interface MemberProfile {
@@ -50,11 +50,6 @@ export const useAuthStore = defineStore('auth', () => {
     const {
       data: { session },
     } = await supabase.auth.getSession()
-
-    // Remove Supabase's own visibilitychange handler (registered during
-    // getSession → initializePromise resolution). We replace it with a
-    // delayed version in App.vue to avoid the "no API calls after alt-tab" bug.
-    detachSupabaseVisibilityHandler()
 
     user.value = session?.user ?? null
 
