@@ -34,7 +34,7 @@ const isActive = (path: '/' | '/members' | '/sessions') => {
             : 'None'
     "
     class="fixed inset-x-0 bottom-0 z-40 border-t border-line-divider bg-surface-card/95 px-2 pt-2 pb-[max(8px,env(safe-area-inset-bottom))] shadow-[0_-12px_28px_rgba(15,23,42,0.12)] backdrop-blur md:hidden"
-    aria-label="Primary mobile navigation"
+    :aria-label="t('shell.primaryMobileNav')"
   >
     <div class="mx-auto grid max-w-md grid-cols-3 gap-1">
       <RouterLink

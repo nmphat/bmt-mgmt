@@ -1,11 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { supabase } from '@/lib/supabase'
-import {
-  DEFAULT_BANK_CONFIG,
-  type BankConfig,
-  type BankConfigInput,
-} from '@/types'
+import { DEFAULT_BANK_CONFIG, type BankConfig, type BankConfigInput } from '@/types'
 
 const normalizeBankConfig = (config: BankConfig): BankConfig => ({
   id: config.id,
@@ -31,7 +27,9 @@ export const useBankConfigStore = defineStore('bankConfig', () => {
   const error = ref<string | null>(null)
 
   const activeBank = computed<BankConfigInput>(() => {
-    return configs.value.find((config) => config.is_active) ?? configs.value[0] ?? DEFAULT_BANK_CONFIG
+    return (
+      configs.value.find((config) => config.is_active) ?? configs.value[0] ?? DEFAULT_BANK_CONFIG
+    )
   })
 
   async function fetchConfigs(force = false) {
@@ -54,7 +52,8 @@ export const useBankConfigStore = defineStore('bankConfig', () => {
       loaded.value = true
       return configs.value
     } catch (fetchError) {
-      const message = fetchError instanceof Error ? fetchError.message : 'Unable to load bank config'
+      const message =
+        fetchError instanceof Error ? fetchError.message : 'Unable to load bank config'
       error.value = message
       throw fetchError
     } finally {

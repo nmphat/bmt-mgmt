@@ -395,6 +395,8 @@ export const messages = {
     shell: {
       languageSwitcher: 'Đổi ngôn ngữ',
       openUserMenu: 'Mở menu người dùng',
+      primaryNav: 'Điều hướng chính',
+      primaryMobileNav: 'Điều hướng chính trên di động',
     },
   },
   en: {
@@ -794,6 +796,8 @@ export const messages = {
     shell: {
       languageSwitcher: 'Language switcher',
       openUserMenu: 'Open user menu',
+      primaryNav: 'Primary navigation',
+      primaryMobileNav: 'Primary mobile navigation',
     },
   },
 } as const

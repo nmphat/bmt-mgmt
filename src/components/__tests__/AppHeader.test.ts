@@ -58,6 +58,22 @@ async function mountHeader(who: Who) {
 }
 
 describe('AppHeader (I/O matrix)', () => {
+  it('user menu: Escape closes it and returns focus to the trigger; outside pointer closes it', async () => {
+    const { w } = await mountHeader('admin')
+    const trigger = w.get('[data-ds="User Menu Trigger"]')
+    await trigger.trigger('click')
+    await flushPromises()
+    expect(w.find('[role="menu"]').exists()).toBe(true)
+    await w.get('[role="menu"]').trigger('keydown', { key: 'Escape' })
+    expect(w.find('[role="menu"]').exists()).toBe(false)
+
+    await trigger.trigger('click')
+    await flushPromises()
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    await flushPromises()
+    expect(w.find('[role="menu"]').exists()).toBe(false)
+  })
+
   beforeEach(() => {
     h.result = { data: null, error: null }
     h.chains = []
@@ -95,7 +111,9 @@ describe('AppHeader (I/O matrix)', () => {
     )
     const toggle = w.get('[data-ds="Language Toggle"]')
     expect(toggle.attributes('data-ds-lang')).toBe('VI')
-    expect(toggle.attributes('aria-label')).toBe(t('shell.languageSwitcher'))
+    // names the language it switches to, not a generic label
+    expect(toggle.attributes('aria-label')).toBe(t('nav.switchEn'))
+    expect(w.get('nav').attributes('aria-label')).toBe(t('shell.primaryNav'))
     expect(w.find('[data-ds="Debt Chip"]').exists()).toBe(false)
     expect(w.find('[data-ds="User Menu Trigger"]').exists()).toBe(false)
     expect(h.chains).toEqual([])
