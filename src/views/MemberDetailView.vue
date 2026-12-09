@@ -16,7 +16,10 @@ import IconButton from '@/components/ui/IconButton.vue'
 import PageContainer from '@/components/ui/PageContainer.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import PaymentStatusBadge from '@/components/ui/PaymentStatusBadge.vue'
-import Spinner from '@/components/ui/Spinner.vue'
+import Skeleton from '@/components/ui/Skeleton.vue'
+import ListRowsSkeleton from '@/components/skeletons/ListRowsSkeleton.vue'
+import SkeletonRegion from '@/components/skeletons/SkeletonRegion.vue'
+import { useDelayedFlag } from '@/composables/useDelayedFlag'
 import TableHeaderCell from '@/components/ui/TableHeaderCell.vue'
 
 const route = useRoute()
@@ -31,6 +34,7 @@ const memberName = ref('')
 const totalDebt = ref(0)
 const sessions = ref<MemberSessionDetail[]>([])
 const loading = ref(true)
+const showSkeleton = useDelayedFlag(loading)
 const showPaymentModal = ref(false)
 const selectedSnapshot = ref<any>(null) // using any to bypass type mismatch if needed, or cast
 const selectedGroupPayment = ref<GroupPaymentData | null>(null)
@@ -222,7 +226,9 @@ function goBack() {
           t('debt.totalDebt')
         }}</span>
         <div class="flex items-baseline">
+          <Skeleton v-if="loading" class="h-9 w-40" />
           <span
+            v-else
             class="text-3xl font-bold"
             :class="totalDebt > 0 ? 'text-fg-danger' : 'text-fg-primary'"
           >
@@ -247,9 +253,9 @@ function goBack() {
       v-if="loading || (!notFound && !loadError)"
       class="bg-surface-card shadow-sm rounded-xl border border-line-divider overflow-hidden"
     >
-      <div v-if="loading" class="p-8 flex justify-center">
-        <Spinner size="32" />
-      </div>
+      <SkeletonRegion v-if="loading">
+        <ListRowsSkeleton v-if="showSkeleton" :count="4" class="px-4" />
+      </SkeletonRegion>
       <template v-else>
         <div class="md:hidden">
           <EmptyState v-if="sessions.length === 0" variant="Plain" align="Center">

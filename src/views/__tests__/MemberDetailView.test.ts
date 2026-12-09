@@ -253,12 +253,21 @@ describe('MemberDetailView (I/O matrix)', () => {
   })
 
   // Row: Session history
-  it('session history loading: Spinner 32', async () => {
-    setup({ detail: new Promise(() => {}) })
-    const { w } = await mountDetail()
-    expect(w.get('[data-ds="Spinner"]').attributes('data-ds-size')).toBe('32')
-    expect(mobileItems(w)).toHaveLength(0)
-    expect(tableRows(w)).toHaveLength(0)
+  it('session history loading: skeleton rows after 150 ms, a skeleton instead of a fake 0 debt', async () => {
+    vi.useFakeTimers()
+    try {
+      setup({ detail: new Promise(() => {}) })
+      const { w } = await mountDetail()
+      expect(w.find('[data-ds="List Rows Skeleton"]').exists()).toBe(false)
+      await vi.advanceTimersByTimeAsync(160)
+      expect(w.find('[data-ds="List Rows Skeleton"]').exists()).toBe(true)
+      expect(w.find('[data-ds="Spinner"]').exists()).toBe(false)
+      expect(w.find('[data-ds="Skeleton"].h-9').exists()).toBe(true) // the debt figure
+      expect(mobileItems(w)).toHaveLength(0)
+      expect(tableRows(w)).toHaveLength(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('session history empty: Empty State Plain Center with debt.emptyBody', async () => {
