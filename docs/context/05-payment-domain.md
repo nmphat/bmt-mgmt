@@ -191,6 +191,19 @@ Khi `sessions.status != 'open'`. Raise EXCEPTION nếu vi phạm.
 
 ---
 
+## Giao dịch chưa khớp (`unmatched_payments`)
+
+`sepay-webhook` (source: `docs/sql-export/edge-functions/sepay-webhook/`, logic thuần ở `logic.ts`, test ở `src/__tests__/sepayWebhookLogic.test.ts`):
+
+- Chuẩn hóa nội dung CK (bỏ dấu cách/ký tự lạ) rồi thử từng mã `CL…`/`GR…` tìm được, mã đầu tiên tồn tại trong DB thắng.
+- Tiền vào mà không khớp được thì **lưu lại** thay vì bỏ qua: `no_code` (không có mã), `code_not_found` (mã không tồn tại), `group_overpay` (phần dư sau khi trả hết nợ nhóm, `transaction_id = {tid}-leftover`).
+- Idempotent: SePay retry không tạo thêm dòng (`transaction_id` UNIQUE; group kiểm tra `{tid}-%` trong `session_payments`). Lỗi DB không mong đợi → HTTP 500 để SePay gửi lại.
+- Fail-closed: thiếu secret `SEPAY_API_TOKEN` → 500, không nhận request nào.
+
+Admin xử lý ở `/unmatched-payments` (menu người dùng, có badge số lượng). Bảng đóng với anon/authenticated, chỉ qua RPC admin: `count_unmatched_payments`, `list_unmatched_payments`, `list_unmatched_candidates` (gợi ý: đúng số tiền / tên khớp nội dung), `assign_unmatched_payment` (ghi `session_payments` bằng chính `transaction_id` của ngân hàng, dùng cùng ngưỡng 1.000đ), `dismiss_unmatched_payment`.
+
+---
+
 ## Edge Cases
 
 1. **Member trả dư:** `paid_amount > final_amount` → status = 'paid'. Số dư không được hoàn tự động.

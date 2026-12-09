@@ -136,3 +136,19 @@ CREATE TABLE IF NOT EXISTS public.app_settings (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE public.app_settings ENABLE ROW LEVEL SECURITY;
+
+-- added 2026-12-09n: incoming transfers the webhook could not match to a debt. RLS on, no policies, no grants (RPC-only:
+-- count_/list_unmatched_payments, list_unmatched_candidates, assign_/dismiss_unmatched_payment). Written by sepay-webhook (service role).
+CREATE TABLE IF NOT EXISTS public.unmatched_payments (
+  id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
+  transaction_id text NOT NULL UNIQUE,
+  amount numeric NOT NULL CHECK (amount > 0),
+  content text,
+  reason text NOT NULL CHECK (reason IN ('no_code', 'code_not_found', 'group_overpay')),
+  code text,
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'assigned', 'dismissed')),
+  assigned_snapshot_id uuid REFERENCES public.session_costs_snapshot(id),
+  resolved_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.unmatched_payments ENABLE ROW LEVEL SECURITY;
