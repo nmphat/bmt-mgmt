@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
 import { supabase } from '@/lib/supabase'
+import { formatDisplayDate } from '@/utils/dateFormatters'
 import { useToast } from 'vue-toastification'
 import { useLangStore } from '@/stores/lang'
 import { DollarSign, CircleCheckBig, ArrowLeft } from 'lucide-vue-next'
+import { useModalA11y } from '@/composables/useModalA11y'
 import ModalPanel from '@/components/ui/ModalPanel.vue'
 import ModalHeader from '@/components/ui/ModalHeader.vue'
 import ModalFooter from '@/components/ui/ModalFooter.vue'
@@ -75,12 +77,9 @@ watch(
 async function fetchSnapshots() {
   loadingSnapshots.value = true
   try {
-    const { data, error } = await supabase
-      .from('view_member_session_details')
-      .select('snapshot_id, session_title, start_time, remaining_amount')
-      .eq('member_id', props.memberId)
-      .gt('remaining_amount', 0)
-      .order('start_time', { ascending: true })
+    const { data, error } = await supabase.rpc('list_unpaid_snapshots', {
+      p_member_ids: [props.memberId],
+    })
 
     if (error) throw error
     snapshots.value = (data as UnpaidSnapshot[]) || []
@@ -106,68 +105,25 @@ function proceedToConfirm() {
 
 async function handleConfirm() {
   isSubmitting.value = true
-  let remainingInput = amount.value
-  const paidSnapshotIds: string[] = []
-  let failedCount = 0
-
   try {
-    for (const snapshot of snapshots.value) {
-      if (remainingInput <= 0) break
+    // One atomic RPC: allocates oldest debt first under row locks; all-or-nothing.
+    const { data, error } = await supabase.rpc('add_cash_payment_for_member', {
+      p_member_id: props.memberId,
+      p_amount: amount.value,
+      p_note: t.value('payment.cash'),
+    })
+    if (error) throw error
 
-      // Re-fetch remaining_amount to guard against stale data
-      const { data: freshSnapshot, error: fetchError } = await supabase
-        .from('session_costs_snapshot')
-        .select('paid_amount, final_amount')
-        .eq('id', snapshot.snapshot_id)
-        .single()
-
-      if (fetchError || !freshSnapshot) {
-        failedCount++
-        continue
-      }
-
-      const freshRemaining =
-        (freshSnapshot.final_amount || 0) - (freshSnapshot.paid_amount || 0)
-      if (freshRemaining <= 0) continue // Already paid by another admin
-
-      const payment = Math.min(freshRemaining, remainingInput)
-      if (payment <= 0) continue
-
-      const { error: rpcError } = await supabase.rpc('add_manual_payment', {
-        p_snapshot_id: snapshot.snapshot_id,
-        p_amount: payment,
-        p_note: t.value('payment.cash'),
-      })
-
-      if (rpcError) {
-        failedCount++
-        continue
-      }
-
-      remainingInput -= payment
-      paidSnapshotIds.push(snapshot.snapshot_id)
-    }
-
-    if (failedCount === 0) {
-      toast.success(
-        t.value('payment.cashPaymentSuccess', { count: paidSnapshotIds.length }),
-      )
-    } else {
-      toast.warning(
-        t.value('payment.cashPaymentPartial', {
-          success: paidSnapshotIds.length,
-          total: snapshots.value.length,
-          error: failedCount,
-        }),
-      )
-    }
-
-    if (paidSnapshotIds.length > 0) {
+    const result = data as { allocated: number; snapshots_paid: number; unallocated: number }
+    if (result.snapshots_paid > 0) {
+      toast.success(t.value('payment.cashPaymentSuccess', { count: result.snapshots_paid }))
       emit('success')
+    } else {
+      toast.info(t.value('debt.noDebt'))
     }
     emit('close')
   } catch (error: any) {
-    console.error('Error in cash payment loop:', error)
+    console.error('Error in cash payment:', error)
     toast.error(t.value('toast.error', { message: error.message }))
   } finally {
     isSubmitting.value = false
@@ -178,18 +134,27 @@ function handleClose() {
   if (isSubmitting.value) return
   emit('close')
 }
+
+const dialogRef = ref<HTMLElement | null>(null)
+useModalA11y(
+  computed(() => props.show),
+  dialogRef,
+  () => handleClose(),
+)
 </script>
 
 <template>
   <div
     v-if="show"
-    class="fixed inset-0 z-50"
+    ref="dialogRef"
+    tabindex="-1"
+    class="fixed inset-0 z-[100] outline-none"
     aria-labelledby="cash-payment-title"
     role="dialog"
     aria-modal="true"
   >
     <div
-      class="flex min-h-screen items-end justify-center px-0 text-center sm:items-center sm:px-4 sm:py-8"
+      class="flex min-h-dvh items-end justify-center px-0 text-center sm:items-center sm:px-4 sm:py-8"
     >
       <!-- Overlay -->
       <div
@@ -218,7 +183,8 @@ function handleClose() {
         </template>
 
         <!-- Body -->
-        <div data-ds="Cash Payment Body"
+        <div
+          data-ds="Cash Payment Body"
           :data-ds-step="
             loadingSnapshots
               ? 'Loading'
@@ -228,7 +194,8 @@ function handleClose() {
                   ? 'Confirm'
                   : undefined
           "
-          class="bg-surface-card py-4">
+          class="bg-surface-card py-4"
+        >
           <!-- Loading -->
           <div v-if="loadingSnapshots" class="flex justify-center py-8">
             <Spinner size="32" tone="Success" />
@@ -285,7 +252,7 @@ function handleClose() {
                     {{ s.session_title }}
                   </div>
                   <div class="text-xs text-fg-muted">
-                    {{ new Date(s.start_time).toLocaleDateString() }}
+                    {{ formatDisplayDate(s.start_time, langStore.currentLang) }}
                   </div>
                 </div>
                 <div class="text-right">

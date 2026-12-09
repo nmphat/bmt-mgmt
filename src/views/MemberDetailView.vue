@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, computed, nextTick } from 'vue'
+import { ref, onMounted, computed, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { supabase } from '@/lib/supabase'
 import type { MemberSessionDetail, GroupPaymentData } from '@/types'
@@ -7,12 +7,13 @@ import { useLangStore } from '@/stores/lang'
 import { ArrowLeft, CreditCard, QrCode } from 'lucide-vue-next'
 import PaymentQRModal from '@/components/PaymentQRModal.vue'
 import { useToast } from 'vue-toastification'
-import { format } from 'date-fns'
+import { formatTz } from '@/utils/datetime'
 import { vi, enUS } from 'date-fns/locale'
 import { mergeTimeIntervals } from '@/utils/time'
 import Button from '@/components/ui/Button.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import IconButton from '@/components/ui/IconButton.vue'
+import PageContainer from '@/components/ui/PageContainer.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import PaymentStatusBadge from '@/components/ui/PaymentStatusBadge.vue'
 import Spinner from '@/components/ui/Spinner.vue'
@@ -25,7 +26,7 @@ const t = computed(() => langStore.t)
 const toast = useToast()
 const dateLocale = computed(() => (langStore.currentLang === 'vi' ? vi : enUS))
 
-const memberId = route.params.id as string
+const memberId = computed(() => String(route.params.id ?? ''))
 const memberName = ref('')
 const totalDebt = ref(0)
 const sessions = ref<MemberSessionDetail[]>([])
@@ -40,128 +41,57 @@ const visibleMobileSessions = computed(() =>
   showAllMobileSessions.value ? sessions.value : sessions.value.slice(0, mobileSessionLimit),
 )
 
+const loadError = ref(false)
+const notFound = ref(false)
+
 async function fetchMemberDetails() {
+  const id = memberId.value
   try {
     loading.value = true
+    loadError.value = false
+    notFound.value = false
 
-    // 1. Get Member Name and Debt Summary
-    const { data: memberData, error: memberError } = await supabase
-      .from('view_member_debt_summary')
-      .select('*')
-      .eq('member_id', memberId)
-    // .single() removed to avoid 406
+    // One RPC: member, debt, session history and attended intervals (finalised snapshots only).
+    const { data, error } = await supabase.rpc('get_member_detail', { p_member_id: id })
+    if (error) throw error
+    if (id !== memberId.value) return // the route moved on while this was loading
 
-    if (memberError) {
-      // Handle case where member has no debt (might not be in view?)
-      // Fallback to fetch name from members table
-      const { data: profile, error: profileError } = await supabase
-        .from('members')
-        .select('display_name')
-        .eq('id', memberId)
-        .single()
-
-      if (profileError) throw profileError
-      memberName.value = profile.display_name
+    if (!data) {
+      notFound.value = true
+      memberName.value = ''
       totalDebt.value = 0
-    } else {
-      const data = memberData && memberData.length > 0 ? memberData[0] : null
-      if (data) {
-        memberName.value = data.display_name
-        totalDebt.value = data.total_debt
-      } else {
-        // Fallback if array is empty
-        const { data: profile, error: profileError } = await supabase
-          .from('members')
-          .select('display_name')
-          .eq('id', memberId)
-          .single()
-        if (profileError) throw profileError
-        memberName.value = profile.display_name
-        totalDebt.value = 0
-      }
+      sessions.value = []
+      sessionIntervalsMap.value = {}
+      return
     }
 
-    // 2. Get Session History
-    const { data: sessionData, error: sessionError } = await supabase
-      .from('view_member_session_details')
-      .select('*')
-      .eq('member_id', memberId)
-      .order('start_time', { ascending: false })
+    const detail = data as {
+      display_name: string
+      total_debt: number
+      sessions: MemberSessionDetail[]
+      intervals: { session_id: string; start_time: string; end_time: string }[]
+    }
+    memberName.value = detail.display_name
+    totalDebt.value = Number(detail.total_debt) || 0
+    sessions.value = detail.sessions ?? []
 
-    if (sessionError) throw sessionError
-    sessions.value = sessionData || []
-
-    // 3. Fetch Intervals for these sessions
-    await fetchIntervalsForSessions(sessions.value)
+    const grouped: Record<string, { start_time: string; end_time: string }[]> = {}
+    for (const row of detail.intervals ?? []) {
+      ;(grouped[row.session_id] ??= []).push({ start_time: row.start_time, end_time: row.end_time })
+    }
+    const map: Record<string, string> = {}
+    for (const s of sessions.value) {
+      const list = grouped[s.session_id]
+      map[s.snapshot_id] = list && list.length > 0 ? mergeTimeIntervals(list) : '-'
+    }
+    sessionIntervalsMap.value = map
   } catch (error: any) {
     console.error('Error fetching member details:', error)
+    loadError.value = true
     toast.error(t.value('toast.error', { message: error.message }))
   } finally {
     loading.value = false
   }
-}
-
-async function fetchIntervalsForSessions(sessionsList: MemberSessionDetail[]) {
-  if (sessionsList.length === 0) return
-
-  // Ideally, we should have a view or RPC for this to avoid N+1 or complex joins
-  // For now, let's fetch interval_presence joined with session_intervals for ALL relevant session IDs and this member
-  // But wait, we need the specific intervals the USER attended in those sessions.
-
-  const sessionIds = sessionsList.map((s) => s.session_id)
-
-  const { data, error } = await supabase
-    .from('interval_presence')
-    .select('interval_id, is_present, session_intervals!inner(session_id, start_time, end_time)')
-    .eq('member_id', memberId)
-    .eq('is_present', true)
-    .in('session_intervals.session_id', sessionIds)
-
-  if (error) {
-    console.error('Error fetching intervals:', error)
-    return
-  }
-
-  // Group by session_id
-  const grouped: Record<string, { start_time: string; end_time: string }[]> = {}
-
-  interface PresenceInterval {
-    interval_id: string
-    is_present: boolean
-    session_intervals: {
-      session_id: string
-      start_time: string
-      end_time: string
-    }
-  }
-
-  const presenceData = (data || []) as unknown as PresenceInterval[]
-
-  presenceData.forEach((row) => {
-    const sessionId = row.session_intervals.session_id
-    if (!grouped[sessionId]) grouped[sessionId] = []
-
-    grouped[sessionId].push({
-      start_time: row.session_intervals.start_time,
-      end_time: row.session_intervals.end_time,
-    })
-  })
-
-  // Merge and map map to snapshot_id (which correlates to session_id indirectly,
-  // but here we can just use session_id to lookup since we display per session)
-  // Actually, sessionsList has session_id, so we can map easily.
-
-  const map: Record<string, string> = {}
-  sessionsList.forEach((s) => {
-    const sessionIntervals = grouped[s.session_id]
-    if (sessionIntervals && sessionIntervals.length > 0) {
-      map[s.snapshot_id] = mergeTimeIntervals(sessionIntervals)
-    } else {
-      map[s.snapshot_id] = '-'
-    }
-  })
-
-  sessionIntervalsMap.value = map
 }
 
 async function handlePayAll() {
@@ -207,7 +137,7 @@ function handleSinglePay(session: MemberSessionDetail) {
     payment_code: session.payment_code,
     final_amount: session.final_amount,
     paid_amount: session.paid_amount,
-    member_id: memberId,
+    member_id: memberId.value,
   }
   selectedGroupPayment.value = null
   showPaymentModal.value = true
@@ -238,10 +168,18 @@ function getTranslation(key: string, params: any = {}) {
 }
 
 onMounted(fetchMemberDetails)
+// Navigating member -> member reuses this component: reload instead of showing the previous person.
+watch(memberId, fetchMemberDetails)
+
+// router.back() leaves the app when this page was opened directly (shared link); fall back to the list.
+function goBack() {
+  if (window.history.state?.back) router.back()
+  else router.push('/members')
+}
 </script>
 
 <template>
-  <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+  <PageContainer width="Wide">
     <!-- Header -->
     <PageHeader layout="Back Title" :title="memberName" :subtitle="t('debt.history')" class="mb-6">
       <template #leading>
@@ -251,13 +189,32 @@ onMounted(fetchMemberDetails)
           size="Default"
           shape="Round"
           variant="Ghost"
-          @click="router.back()"
+          @click="goBack"
         />
       </template>
     </PageHeader>
 
+    <!-- Not found / load error: say so (with retry) instead of showing an empty person with 0 debt -->
+    <div
+      v-if="!loading && (notFound || loadError)"
+      data-testid="member-detail-problem"
+      class="rounded-xl border border-line-divider bg-surface-card p-8 text-center shadow-sm"
+      role="alert"
+    >
+      <p class="text-base font-semibold text-fg-primary">
+        {{ notFound ? t('member.notFound') : t('member.detailLoadError') }}
+      </p>
+      <div class="mt-4 flex justify-center gap-2">
+        <Button v-if="loadError" size="Default" variant="Primary" @click="fetchMemberDetails">
+          {{ t('common.retry') }}
+        </Button>
+        <Button size="Default" variant="Ghost" @click="goBack">{{ t('common.back') }}</Button>
+      </div>
+    </div>
+
     <!-- Debt Summary Card -->
     <div
+      v-if="loading || (!notFound && !loadError)"
       class="mb-8 flex flex-col gap-4 rounded-xl border border-line-divider bg-surface-card p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between"
     >
       <div class="flex flex-col gap-1">
@@ -286,7 +243,10 @@ onMounted(fetchMemberDetails)
     </div>
 
     <!-- Session History -->
-    <div class="bg-surface-card shadow-sm rounded-xl border border-line-divider overflow-hidden">
+    <div
+      v-if="loading || (!notFound && !loadError)"
+      class="bg-surface-card shadow-sm rounded-xl border border-line-divider overflow-hidden"
+    >
       <div v-if="loading" class="p-8 flex justify-center">
         <Spinner size="32" />
       </div>
@@ -314,9 +274,7 @@ onMounted(fetchMemberDetails)
                   {{ session.session_title }}
                 </h2>
                 <p class="mt-1 text-sm text-fg-muted">
-                  {{
-                    format(new Date(session.start_time), 'dd/MM/yyyy HH:mm', { locale: dateLocale })
-                  }}
+                  {{ formatTz(session.start_time, 'dd/MM/yyyy HH:mm', { locale: dateLocale }) }}
                 </p>
               </div>
               <PaymentStatusBadge
@@ -423,16 +381,12 @@ onMounted(fetchMemberDetails)
                 @keydown.enter.prevent="openSessionDetail(session.session_id)"
                 @keydown.space.prevent="openSessionDetail(session.session_id)"
               >
-                <td class="px-6 py-4 whitespace-nowrap text-base">
+                <td class="min-w-[12rem] break-words px-6 py-4 text-base">
                   <div class="font-bold text-fg-primary transition group-hover:text-fg-brand">
                     {{ session.session_title }}
                   </div>
                   <div class="text-sm text-fg-muted">
-                    {{
-                      format(new Date(session.start_time), 'dd/MM/yyyy HH:mm', {
-                        locale: dateLocale,
-                      })
-                    }}
+                    {{ formatTz(session.start_time, 'dd/MM/yyyy HH:mm', { locale: dateLocale }) }}
                   </div>
                 </td>
                 <td class="px-6 py-4 whitespace-nowrap text-right text-base text-fg-muted">
@@ -491,5 +445,5 @@ onMounted(fetchMemberDetails)
       @close="handlePaymentModalClose"
       @payment-complete="fetchMemberDetails"
     />
-  </div>
+  </PageContainer>
 </template>

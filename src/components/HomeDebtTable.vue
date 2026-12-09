@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import type { MemberDebtSummary } from '@/types'
 import { useLangStore } from '@/stores/lang'
 import { QrCode } from 'lucide-vue-next'
@@ -79,13 +79,27 @@ const allVisibleSelected = computed(() => {
   )
 })
 
+// Selection only ever refers to rows that are on screen: after a search, a refetch or a payment, members that
+// left the list are dropped, so the count, the total and the ids sent to pay-group always describe the same set.
+watch(
+  () => props.members,
+  (members) => {
+    const visible = new Set(members.map((m) => m.member_id))
+    const kept = selectedMemberIds.value.filter((id) => visible.has(id))
+    if (kept.length !== selectedMemberIds.value.length) selectedMemberIds.value = kept
+  },
+)
+
 const handlePayGroup = () => {
-  emit('pay-group', [...selectedMemberIds.value])
+  emit(
+    'pay-group',
+    selectedMembers.value.map((m) => m.member_id),
+  )
 }
 </script>
 
 <template>
-  <div :class="selectedMemberIds.length > 0 ? 'pb-[148px]' : ''">
+  <div :class="selectedMembers.length > 0 ? 'pb-[148px]' : ''">
     <div class="mb-4">
       <label for="debt-search" class="sr-only">{{ t('debt.searchPlaceholder') }}</label>
       <Input
@@ -291,15 +305,16 @@ const handlePayGroup = () => {
                 @update:model-value="toggleSelection(member.member_id)"
               />
             </td>
-            <td class="whitespace-nowrap px-6 py-4 text-base">
+            <td class="min-w-[12rem] break-words px-6 py-4 text-base">
               <router-link
                 :to="`/member/${member.member_id}`"
                 class="group flex items-center gap-3 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:ring-offset-2"
               >
                 <Avatar size="32" :initial="member.display_name.charAt(0).toUpperCase()" />
-                <span class="font-medium text-fg-primary transition group-hover:text-fg-brand">{{
-                  member.display_name
-                }}</span>
+                <span
+                  class="min-w-0 font-medium text-fg-primary transition group-hover:text-fg-brand"
+                  >{{ member.display_name }}</span
+                >
               </router-link>
             </td>
             <td class="whitespace-nowrap px-6 py-4 text-center text-base">
@@ -342,7 +357,7 @@ const handlePayGroup = () => {
 
     <!-- Floating Action Bar -->
     <div
-      v-if="selectedMemberIds.length > 0"
+      v-if="selectedMembers.length > 0"
       data-ds="Floating Selection Bar"
       data-ds-style="Light"
       class="fixed left-4 right-4 z-50 rounded-xl border border-line-brand-muted bg-surface-card px-4 py-3 shadow-xl md:left-1/2 md:right-auto md:w-auto md:-translate-x-1/2 md:rounded-full"
@@ -350,7 +365,7 @@ const handlePayGroup = () => {
       <div class="flex items-center justify-between gap-4">
         <div class="flex flex-col">
           <span class="text-sm font-bold text-fg-brand">
-            {{ t('debt.selectedCount', { count: selectedMemberIds.length }) }}
+            {{ t('debt.selectedCount', { count: selectedMembers.length }) }}
           </span>
           <span class="text-base font-bold text-fg-primary">
             {{ t('debt.selectedTotal', { amount: formatCurrency(totalSelectedDebt) }) }}

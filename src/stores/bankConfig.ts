@@ -1,26 +1,14 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { supabase } from '@/lib/supabase'
-import {
-  DEFAULT_BANK_CONFIG,
-  type BankConfig,
-  type BankConfigInput,
-} from '@/types'
+import { DEFAULT_BANK_TEMPLATE, type BankConfig, type BankConfigInput } from '@/types'
 
 const normalizeBankConfig = (config: BankConfig): BankConfig => ({
   id: config.id,
   bank_id: config.bank_id.trim().toUpperCase(),
   account_number: config.account_number.trim(),
   account_name: config.account_name.trim(),
-  template: (config.template || DEFAULT_BANK_CONFIG.template).trim(),
-  is_active: Boolean(config.is_active),
-})
-
-const normalizeBankConfigInput = (config: BankConfigInput): BankConfigInput => ({
-  bank_id: config.bank_id.trim().toUpperCase(),
-  account_number: config.account_number.trim(),
-  account_name: config.account_name.trim(),
-  template: (config.template || DEFAULT_BANK_CONFIG.template).trim(),
+  template: (config.template || DEFAULT_BANK_TEMPLATE).trim(),
   is_active: Boolean(config.is_active),
 })
 
@@ -30,9 +18,10 @@ export const useBankConfigStore = defineStore('bankConfig', () => {
   const loaded = ref(false)
   const error = ref<string | null>(null)
 
-  const activeBank = computed<BankConfigInput>(() => {
-    return configs.value.find((config) => config.is_active) ?? configs.value[0] ?? DEFAULT_BANK_CONFIG
-  })
+  // null = nothing configured yet; callers must show a clear message instead of a made-up account.
+  const activeBank = computed<BankConfig | null>(
+    () => configs.value.find((config) => config.is_active) ?? configs.value[0] ?? null,
+  )
 
   async function fetchConfigs(force = false) {
     if (loaded.value && !force) return configs.value
@@ -42,20 +31,14 @@ export const useBankConfigStore = defineStore('bankConfig', () => {
     error.value = null
 
     try {
-      const { data, error: fetchError } = await supabase
-        .from('bank_config')
-        .select('id, bank_id, account_number, account_name, template, is_active')
-        .order('is_active', { ascending: false })
-        .order('bank_id', { ascending: true })
-
+      const { data, error: fetchError } = await supabase.rpc('list_bank_configs')
       if (fetchError) throw fetchError
 
-      configs.value = (data ?? []).map((config) => normalizeBankConfig(config as BankConfig))
+      configs.value = ((data as BankConfig[] | null) ?? []).map(normalizeBankConfig)
       loaded.value = true
       return configs.value
     } catch (fetchError) {
-      const message = fetchError instanceof Error ? fetchError.message : 'Unable to load bank config'
-      error.value = message
+      error.value = fetchError instanceof Error ? fetchError.message : 'Unable to load bank config'
       throw fetchError
     } finally {
       loading.value = false
@@ -63,45 +46,29 @@ export const useBankConfigStore = defineStore('bankConfig', () => {
   }
 
   async function createConfig(config: BankConfigInput) {
-    const payload = normalizeBankConfigInput(config)
+    const bank_id = config.bank_id.trim().toUpperCase()
+    const account_number = config.account_number.trim()
+    const account_name = config.account_name.trim()
 
-    if (!payload.bank_id || !payload.account_number || !payload.account_name) {
+    if (!bank_id || !account_number || !account_name) {
       throw new Error('Bank ID, account number, and account name are required')
     }
 
-    if (payload.is_active) {
-      const { error: clearError } = await supabase
-        .from('bank_config')
-        .update({ is_active: false })
-        .neq('bank_id', payload.bank_id)
-
-      if (clearError) throw clearError
-    }
-
-    const { error: insertError } = await supabase.from('bank_config').insert(payload)
-
-    if (insertError) throw insertError
+    // One atomic call: the RPC deactivates the others when this one becomes active.
+    const { error: rpcError } = await supabase.rpc('add_bank_config', {
+      p_bank_id: bank_id,
+      p_account_number: account_number,
+      p_account_name: account_name,
+      p_template: (config.template || DEFAULT_BANK_TEMPLATE).trim(),
+      p_make_active: Boolean(config.is_active),
+    })
+    if (rpcError) throw rpcError
     return fetchConfigs(true)
   }
 
   async function setDefault(id: string) {
-    const target = configs.value.find((config) => config.id === id)
-    if (!target) throw new Error('Bank config not found')
-
-    const { error: clearError } = await supabase
-      .from('bank_config')
-      .update({ is_active: false })
-      .neq('id', id)
-
-    if (clearError) throw clearError
-
-    const { error: setError } = await supabase
-      .from('bank_config')
-      .update({ is_active: true })
-      .eq('id', id)
-
-    if (setError) throw setError
-
+    const { error: rpcError } = await supabase.rpc('set_active_bank_config', { p_id: id })
+    if (rpcError) throw rpcError
     return fetchConfigs(true)
   }
 
@@ -109,17 +76,10 @@ export const useBankConfigStore = defineStore('bankConfig', () => {
     if (configs.value.length <= 1) {
       throw new Error('At least one bank config is required')
     }
-
-    const { error: deleteError } = await supabase.from('bank_config').delete().eq('id', config.id)
-    if (deleteError) throw deleteError
-
-    const remaining = await fetchConfigs(true)
-    if (config.is_active && remaining.length > 0 && !remaining.some((item) => item.is_active)) {
-      const nextDefault = remaining[0]
-      if (nextDefault) await setDefault(nextDefault.id)
-    }
-
-    return configs.value
+    // The RPC promotes another account when the active one is deleted.
+    const { error: rpcError } = await supabase.rpc('delete_bank_config', { p_id: config.id })
+    if (rpcError) throw rpcError
+    return fetchConfigs(true)
   }
 
   return {

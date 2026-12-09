@@ -27,6 +27,13 @@
   --color-brand-900: oklch(0.375 0.118 278);
 }
 
+/* Page width contract: App Header and every PageContainer share --page-max-w. */
+:root {
+  --page-max-w: 76rem;
+  --bottom-nav-h: 4.5rem; /* mobile BottomNav height; sticky bars sit above it */
+  --page-max-w-narrow: 42rem;
+}
+
 html {
   font-size: 16px;
 }

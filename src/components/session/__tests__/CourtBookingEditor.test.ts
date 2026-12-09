@@ -237,4 +237,58 @@ describe('CourtBookingEditor (I/O matrix)', () => {
     expect(remove.attributes('aria-label')).toBe(t('courtBooking.removeSlot'))
     expect(remove.attributes('title')).toBe(t('courtBooking.removeSlot'))
   })
+
+  describe('court naming and lifecycle (bug repro)', () => {
+    const two: CourtBookingDraft[] = [
+      { court_name: 'Sân 1', start_time: '17:00', end_time: '20:00', price_per_hour: 100000 },
+      { court_name: 'Sân 2', start_time: '17:00', end_time: '20:00', price_per_hour: 100000 },
+    ]
+
+    it('adding a court after deleting Sân 1 uses a free name, not a duplicate of Sân 2', async () => {
+      const w = mountEditor([two[1]!])
+      await w.get('[data-testid="add-court"]').trigger('click')
+      const next = w.emitted('update:bookings')![0]![0] as CourtBookingDraft[]
+      expect(next.map((b) => b.court_name)).toEqual(['Sân 2', 'Sân 1'])
+    })
+
+    it('a court can be deleted as a whole when another court remains', async () => {
+      const w = mountEditor(two)
+      await w.get('[data-testid="remove-court-Sân 1"]').trigger('click')
+      const next = w.emitted('update:bookings')![0]![0] as CourtBookingDraft[]
+      expect(next.map((b) => b.court_name)).toEqual(['Sân 2'])
+    })
+
+    it('cannot delete the only court', () => {
+      const w = mountEditor([two[0]!])
+      expect(w.find('[data-testid="remove-court-Sân 1"]').exists()).toBe(false)
+    })
+
+    it('renaming onto an existing name is rejected with an error, nothing merges', async () => {
+      const w = mountEditor(two)
+      const name = w.get('[data-testid="court-name-Sân 1"]')
+      await type(name, 'Sân 2')
+      await name.trigger('change')
+      expect(w.emitted('update:bookings')).toBeUndefined()
+      expect(w.text()).toContain(useLangStore().t('courtBooking.nameTaken'))
+    })
+
+    it('renaming to blank is rejected, keeps the old name', async () => {
+      const w = mountEditor(two)
+      const name = w.get('[data-testid="court-name-Sân 1"]')
+      await type(name, '   ')
+      await name.trigger('change')
+      expect(w.emitted('update:bookings')).toBeUndefined()
+      expect(w.text()).toContain(useLangStore().t('courtBooking.nameRequired'))
+    })
+
+    it('renaming keeps the same input mounted (focus is not lost)', async () => {
+      const w = mountEditor(two)
+      const before = w.get('[data-testid="court-name-Sân 1"]').element
+      await w.setProps({
+        bookings: two.map((b, i) => (i === 0 ? { ...b, court_name: 'Sân A' } : b)),
+      })
+      const after = w.get('[data-testid="court-name-Sân A"]').element
+      expect(after).toBe(before)
+    })
+  })
 })

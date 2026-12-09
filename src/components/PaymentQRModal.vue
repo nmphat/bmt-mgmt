@@ -6,6 +6,7 @@ import { useLangStore } from '@/stores/lang'
 import { useBankConfigStore } from '@/stores/bankConfig'
 import { supabase } from '@/lib/supabase'
 import { useToast } from 'vue-toastification'
+import { useModalA11y } from '@/composables/useModalA11y'
 import ModalPanel from '@/components/ui/ModalPanel.vue'
 import ModalHeader from '@/components/ui/ModalHeader.vue'
 import ModalFooter from '@/components/ui/ModalFooter.vue'
@@ -51,6 +52,7 @@ const qrUrl = computed(() => {
   const amount = remainingAmount.value
   const addInfo = encodeURIComponent(paymentInfo.value)
   const bankConfig = bankConfigStore.activeBank
+  if (!bankConfig) return ''
   return `https://img.vietqr.io/image/${bankConfig.bank_id}-${bankConfig.account_number}-${bankConfig.template}.png?amount=${amount}&addInfo=${addInfo}`
 })
 
@@ -81,6 +83,11 @@ const formatCurrency = (value: number) => {
   }).format(value)
 }
 
+const groupInstructionParts = computed(() =>
+  t
+    .value('payment.groupInstructions', { count: groupMemberCount.value, code: '{code}' })
+    .split('{code}'),
+)
 const groupMemberCount = computed(() => {
   if (!props.groupData) return 0
   // Fallback to members.length if member_count is missing from RPC response
@@ -111,14 +118,10 @@ async function checkPaymentStatus(): Promise<boolean> {
   try {
     if (props.groupData) {
       const snapshotIds = Array.from(new Set(props.groupData.snapshot_ids ?? []))
-      const query = supabase
-        .from('session_costs_snapshot')
-        .select('id, paid_amount, final_amount, status')
-
-      const { data, error } =
-        snapshotIds.length > 0
-          ? await query.in('id', snapshotIds)
-          : await query.eq('payment_code', props.groupData.group_code)
+      const { data, error } = await supabase.rpc('get_snapshots_payment_status', {
+        p_snapshot_ids: snapshotIds.length > 0 ? snapshotIds : null,
+        p_payment_code: snapshotIds.length > 0 ? null : props.groupData.group_code,
+      })
 
       if (error) {
         console.error('Error checking group payment status:', error)
@@ -131,18 +134,18 @@ async function checkPaymentStatus(): Promise<boolean> {
       return data.every(isSnapshotPaid)
     } else if (props.snapshot) {
       // For single payment, check the specific snapshot
-      const { data, error } = await supabase
-        .from('session_costs_snapshot')
-        .select('paid_amount, final_amount, status')
-        .eq('id', props.snapshot.id)
-        .single()
+      const { data, error } = await supabase.rpc('get_snapshots_payment_status', {
+        p_snapshot_ids: [props.snapshot.id],
+        p_payment_code: null,
+      })
 
       if (error) {
         console.error('Error checking payment status:', error)
         return false
       }
 
-      return data ? isSnapshotPaid(data) : false
+      const row = data?.[0]
+      return row ? isSnapshotPaid(row) : false
     }
     return false
   } catch (error) {
@@ -177,6 +180,13 @@ function handleClose() {
   stopPolling()
   emit('close')
 }
+
+const dialogRef = ref<HTMLElement | null>(null)
+useModalA11y(
+  computed(() => props.show),
+  dialogRef,
+  () => handleClose(),
+)
 
 async function ensureBankConfig() {
   try {
@@ -213,13 +223,15 @@ onUnmounted(() => {
 <template>
   <div
     v-if="show"
-    class="fixed inset-0 z-[100]"
+    ref="dialogRef"
+    tabindex="-1"
+    class="fixed inset-0 z-[100] outline-none"
     aria-labelledby="modal-title"
     role="dialog"
     aria-modal="true"
   >
     <div
-      class="flex min-h-screen items-end justify-center px-0 text-center sm:items-center sm:px-4 sm:py-8"
+      class="flex min-h-dvh items-end justify-center px-0 text-center sm:items-center sm:px-4 sm:py-8"
     >
       <!-- Background overlay -->
       <div
@@ -288,7 +300,18 @@ onUnmounted(() => {
               }}</span>
             </div>
 
+            <Alert
+              v-if="!qrUrl && bankConfigStore.loaded"
+              tone="Warning"
+              size="Default"
+              variant="Box"
+              data-testid="qr-no-bank"
+              class="w-full"
+            >
+              {{ t('payment.noBankConfigured') }}
+            </Alert>
             <div
+              v-else
               data-ds="QR Image"
               data-ds-style="Dashed"
               class="rounded-xl border-2 border-dashed border-line-divider bg-surface-card p-2 shadow-sm"
@@ -336,13 +359,9 @@ onUnmounted(() => {
               <p class="text-sm italic text-fg-brand-strong">
                 <template v-if="props.groupData">
                   <span
-                    v-html="
-                      t('payment.groupInstructions', {
-                        count: groupMemberCount,
-                        code: props.groupData.group_code,
-                      })
-                    "
-                  ></span>
+                    >{{ groupInstructionParts[0] }}<strong>{{ props.groupData.group_code }}</strong
+                    >{{ groupInstructionParts[1] }}</span
+                  >
                 </template>
                 <template v-else>
                   {{ t('payment.keepCodeNote') }}

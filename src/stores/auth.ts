@@ -1,6 +1,6 @@
 import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
-import { supabase, detachSupabaseVisibilityHandler } from '@/lib/supabase'
+import { supabase } from '@/lib/supabase'
 import type { User, Subscription } from '@supabase/supabase-js'
 
 interface MemberProfile {
@@ -14,7 +14,7 @@ export const useAuthStore = defineStore('auth', () => {
   const profile = ref<MemberProfile | null>(null)
   const loading = ref(true)
   // Track initialization state to prevent duplicate subscriptions
-  let isInitialized = false
+  let initPromise: Promise<void> | null = null
   let authSubscription: Subscription | null = null
 
   const isAuthenticated = computed(() => !!user.value)
@@ -22,36 +22,35 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function fetchProfile(userId: string) {
     try {
-      const { data, error } = await supabase
-        .from('members')
-        .select('id, role, display_name')
-        .eq('user_id', userId)
-        .single()
+      const { data, error } = await supabase.rpc('get_my_profile')
 
       if (error) {
         console.warn('Error fetching member profile:', error)
         return
       }
-      profile.value = data as MemberProfile
+      const row = (data as MemberProfile[] | null)?.[0]
+      if (!row) {
+        console.warn('No member profile for user', userId)
+        return
+      }
+      profile.value = row
     } catch (e) {
       console.error('Exception fetching profile:', e)
     }
   }
 
-  async function initialize() {
-    // Prevent double-initialization (e.g. called from both App.vue and router guard)
-    if (isInitialized) return
-    isInitialized = true
+  // App.vue and the router guard both call this; they share one in-flight promise so the guard
+  // waits for the real session instead of seeing loading=true with no user and bouncing to login.
+  function initialize(): Promise<void> {
+    initPromise ??= runInitialize()
+    return initPromise
+  }
 
+  async function runInitialize() {
     loading.value = true
     const {
       data: { session },
     } = await supabase.auth.getSession()
-
-    // Remove Supabase's own visibilitychange handler (registered during
-    // getSession → initializePromise resolution). We replace it with a
-    // delayed version in App.vue to avoid the "no API calls after alt-tab" bug.
-    detachSupabaseVisibilityHandler()
 
     user.value = session?.user ?? null
 
@@ -63,12 +62,19 @@ export const useAuthStore = defineStore('auth', () => {
 
     // Register the auth state listener only once and store the subscription
     if (!authSubscription) {
-      const { data } = supabase.auth.onAuthStateChange(async (_event, session) => {
-        user.value = session?.user ?? null
-        if (user.value) {
-          await fetchProfile(user.value.id)
-        } else {
+      // auth-js awaits this callback while it holds its internal lock, and every supabase request needs
+      // that lock (getSession in fetchWithAuth). So never await, or synchronously start, a supabase
+      // call here: after a token refresh (the tab sat in the background) it queues behind this very
+      // callback and every later request hangs until a reload. Update state now, fetch the profile after
+      // the callback returns.
+      const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+        const nextUser = session?.user ?? null
+        const userChanged = nextUser?.id !== user.value?.id
+        user.value = nextUser
+        if (!nextUser) {
           profile.value = null
+        } else if (userChanged || !profile.value) {
+          setTimeout(() => void fetchProfile(nextUser.id), 0)
         }
       })
       authSubscription = data.subscription
@@ -99,7 +105,7 @@ export const useAuthStore = defineStore('auth', () => {
   async function signOut() {
     authSubscription?.unsubscribe()
     authSubscription = null
-    isInitialized = false
+    initPromise = null
     await supabase.auth.signOut()
     user.value = null
     profile.value = null

@@ -6,16 +6,9 @@ import PaymentView from '@/views/PaymentView.vue'
 import source from '@/views/PaymentView.vue?raw'
 import { useLangStore } from '@/stores/lang'
 
+const h = vi.hoisted(() => ({ banks: [] as any[] }))
 vi.mock('@/lib/supabase', () => ({
-  supabase: {
-    from: vi.fn(() => {
-      const builder: any = {}
-      builder.select = vi.fn(() => builder)
-      builder.order = vi.fn(() => builder)
-      builder.then = (resolve: any) => Promise.resolve({ data: [], error: null }).then(resolve)
-      return builder
-    }),
-  },
+  supabase: { rpc: vi.fn(async () => ({ data: h.banks, error: null })) },
 }))
 vi.mock('vue-toastification', () => ({
   useToast: () => ({ error: vi.fn(), success: vi.fn() }),
@@ -41,7 +34,19 @@ async function mountPay(url: string) {
 }
 
 afterEach(() => vi.unstubAllGlobals())
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => {
+  vi.clearAllMocks()
+  h.banks = [
+    {
+      id: 'b1',
+      bank_id: 'tpb',
+      account_number: '10003392871',
+      account_name: 'CLB',
+      template: 'compact2',
+      is_active: true,
+    },
+  ]
+})
 
 describe('PaymentView (I/O matrix)', () => {
   it('renders the Payment Page Card with amount, code and QR', async () => {
@@ -93,9 +98,31 @@ describe('PaymentView (I/O matrix)', () => {
     log.mockRestore()
   })
 
-  it('empty route renders with 0 amount', async () => {
-    const w = await mountPay('/pay')
-    expect(norm(w.get('[data-ds="Amount Panel"]').text())).toContain(money(0))
-    expect(w.get('[data-ds="Transfer Code Card"]').exists()).toBe(true)
+  it('no bank configured: clear message, no QR (no made-up account)', async () => {
+    h.banks = []
+    const w = await mountPay('/pay?code=BMT123&amount=150000')
+    expect(w.get('[data-testid="pay-no-bank"]').text()).toBe(t('payment.noBankConfigured'))
+    expect(w.find('[data-ds="QR Image"]').exists()).toBe(false)
+  })
+
+  describe.each([
+    ['missing both', '/pay'],
+    ['missing code', '/pay?amount=1000'],
+    ['missing amount', '/pay?code=BMT123'],
+    ['zero amount', '/pay?code=BMT123&amount=0'],
+    ['negative amount', '/pay?code=BMT123&amount=-5'],
+    ['fractional amount', '/pay?code=BMT123&amount=10.5'],
+    ['absurd amount', '/pay?code=BMT123&amount=99999999999'],
+    ['code with markup', '/pay?code=%3Cimg%20src=x%3E&amount=1000'],
+    ['code too short', '/pay?code=AB&amount=1000'],
+  ])('invalid link: %s', (_n, url) => {
+    it('shows the invalid-link state and no QR / code card', async () => {
+      const w = await mountPay(url)
+      expect(w.get('[data-testid="payment-invalid"]').text()).toContain(
+        t('payment.invalidLinkTitle'),
+      )
+      expect(w.find('[data-ds="QR Image"]').exists()).toBe(false)
+      expect(w.find('[data-ds="Transfer Code Card"]').exists()).toBe(false)
+    })
   })
 })

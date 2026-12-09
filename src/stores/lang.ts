@@ -1,14 +1,36 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { messages, type Locale } from '../locales/messages'
 
 export const useLangStore = defineStore('lang', () => {
-  // Try to get from localStorage or default to 'vi'
-  const currentLang = ref<Locale>((localStorage.getItem('lang') as Locale) || 'vi')
+  // Stored value is untrusted (stale key, private mode, webviews): accept only a known locale.
+  function readStoredLang(): Locale {
+    try {
+      const stored = localStorage.getItem('lang')
+      if (stored && stored in messages) return stored as Locale
+    } catch {
+      /* storage unavailable */
+    }
+    return 'vi'
+  }
+  const currentLang = ref<Locale>(readStoredLang())
+
+  // Screen readers and the browser translate prompt read <html lang>.
+  watch(
+    currentLang,
+    (lang) => {
+      document.documentElement.lang = lang
+    },
+    { immediate: true },
+  )
 
   function setLang(lang: Locale) {
     currentLang.value = lang
-    localStorage.setItem('lang', lang)
+    try {
+      localStorage.setItem('lang', lang)
+    } catch {
+      /* storage unavailable */
+    }
   }
 
   const t = computed(() => {
@@ -25,7 +47,10 @@ export const useLangStore = defineStore('lang', () => {
       }
 
       if (typeof value === 'string' && args) {
-        return Object.entries(args).reduce((acc, [k, v]) => acc.replace(`{${k}}`, String(v)), value)
+        return Object.entries(args).reduce(
+          (acc, [k, v]) => acc.split(`{${k}}`).join(String(v)),
+          value,
+        )
       }
 
       return value || path

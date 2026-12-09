@@ -6,55 +6,31 @@ import HomePage from '@/views/HomePage.vue'
 import HomeDebtTable from '@/components/HomeDebtTable.vue'
 import { useLangStore } from '@/stores/lang'
 
-// One Supabase chain builder per `from()` call; each takes the next queued result (else `h.result`) and the record
-// keeps the chain for exact payload assertions.
+// RPC mock keyed by function name: debts and unpaid snapshots have their own queued result; every call is recorded
+// for exact argument assertions; anything else (create_group_payment) goes to `h.rpc`.
 const h = vi.hoisted(() => ({
-  result: { data: [], count: 0, error: null } as any,
-  queue: [] as any[],
-  chains: [] as { table: string; calls: { m: string; args: any[] }[] }[],
+  debts: { data: [], error: null } as any,
+  unpaid: { data: [], error: null } as any,
+  calls: [] as { fn: string; args: any }[],
   rpc: vi.fn(),
   toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
 }))
 
 vi.mock('@/lib/supabase', () => ({
   supabase: {
-    from: vi.fn((table: string) => {
-      const record = { table, calls: [] as { m: string; args: any[] }[] }
-      h.chains.push(record)
-      const result = h.queue.length ? h.queue.shift() : h.result
-      const builder: any = {}
-      for (const method of ['select', 'eq', 'order', 'ilike', 'range', 'in', 'neq']) {
-        builder[method] = vi.fn((...args: any[]) => {
-          record.calls.push({ m: method, args })
-          return builder
-        })
-      }
-      builder.then = (resolve: any) => resolve(result)
-      return builder
-    }),
-    rpc: (...args: any[]) => h.rpc(...args),
+    rpc: (fn: string, args: any) => {
+      h.calls.push({ fn, args })
+      if (fn === 'list_member_debts') return Promise.resolve(h.debts)
+      if (fn === 'list_unpaid_snapshots') return Promise.resolve(h.unpaid)
+      return h.rpc(fn, args)
+    },
   },
 }))
 vi.mock('vue-toastification', () => ({ useToast: () => h.toast }))
 
 const t = (key: string, params?: Record<string, unknown>) => useLangStore().t(key, params as any)
 
-const countChain = (search?: string) => ({
-  table: 'view_member_debt_summary',
-  calls: [
-    { m: 'select', args: ['*', { count: 'exact', head: true }] },
-    ...(search ? [{ m: 'ilike', args: ['display_name', `%${search}%`] }] : []),
-  ],
-})
-const dataChain = (search?: string) => ({
-  table: 'view_member_debt_summary',
-  calls: [
-    { m: 'select', args: ['*'] },
-    { m: 'order', args: ['total_debt', { ascending: false }] },
-    ...(search ? [{ m: 'ilike', args: ['display_name', `%${search}%`] }] : []),
-    { m: 'range', args: [0, 19] },
-  ],
-})
+const debtCalls = () => h.calls.filter((c) => c.fn === 'list_member_debts')
 
 async function mountHome() {
   setActivePinia(createPinia())
@@ -79,9 +55,9 @@ async function mountHome() {
 
 describe('HomePage (I/O matrix)', () => {
   beforeEach(() => {
-    h.result = { data: [], count: 0, error: null }
-    h.queue = []
-    h.chains = []
+    h.debts = { data: [], error: null }
+    h.unpaid = { data: [], error: null }
+    h.calls = []
     h.rpc.mockReset()
     h.toast.error.mockReset()
     h.toast.info.mockReset()
@@ -89,18 +65,46 @@ describe('HomePage (I/O matrix)', () => {
   afterEach(() => vi.restoreAllMocks())
 
   // Row: Home fetch
-  it('fetch: count chain then data chain; a search adds ilike to both', async () => {
+  it('fetch: one list_member_debts call (page 1, 20 rows); a search sends the term and restarts at page 1', async () => {
     const { w } = await mountHome()
-    expect(h.chains).toEqual([countChain(), dataChain()])
-    h.chains = []
-    w.getComponent(HomeDebtTable).vm.$emit('update:search', 'an')
+    expect(debtCalls()).toEqual([
+      { fn: 'list_member_debts', args: { p_search: null, p_limit: 20, p_offset: 0 } },
+    ])
+    h.calls = []
+    w.getComponent(HomeDebtTable).vm.$emit('update:search', ' an ')
     await flushPromises()
-    expect(h.chains).toEqual([countChain('an'), dataChain('an')])
+    expect(debtCalls()).toEqual([
+      { fn: 'list_member_debts', args: { p_search: 'an', p_limit: 20, p_offset: 0 } },
+    ])
+  })
+
+  it('load more: asks for the next offset and appends; a failed load more keeps the page counter honest', async () => {
+    const row = (i: number) => ({
+      member_id: `m${i}`,
+      display_name: `M${i}`,
+      unpaid_session_count: 1,
+      total_debt: 1000,
+      total_count: 25,
+    })
+    h.debts = { data: Array.from({ length: 20 }, (_, i) => row(i)), error: null }
+    const { w } = await mountHome()
+    h.calls = []
+    h.debts = { data: null, error: { message: 'x' } }
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    w.getComponent(HomeDebtTable).vm.$emit('load-more')
+    await flushPromises()
+    expect(debtCalls()[0]!.args.p_offset).toBe(20)
+    h.calls = []
+    h.debts = { data: Array.from({ length: 5 }, (_, i) => row(20 + i)), error: null }
+    w.getComponent(HomeDebtTable).vm.$emit('load-more')
+    await flushPromises()
+    expect(debtCalls()[0]!.args.p_offset).toBe(20) // retried the SAME page, not page 3
+    expect(w.getComponent(HomeDebtTable).props('members')).toHaveLength(25)
   })
 
   it('fetch error: Alert Danger with debt.errorState and toast.error', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    h.result = { data: null, count: null, error: { message: 'x' } }
+    h.debts = { data: null, error: { message: 'x' } }
     const { w } = await mountHome()
     const alert = w.get('[data-ds="Alert"]')
     expect(alert.attributes('data-ds-tone')).toBe('Danger')
@@ -119,50 +123,26 @@ describe('HomePage (I/O matrix)', () => {
 
   // Row: Pay single (HomePage)
   it('pay single: unpaid snapshots of the member, then create_group_payment with their ids', async () => {
-    vi.spyOn(console, 'log').mockImplementation(() => {})
     const { w } = await mountHome()
-    h.chains = []
-    h.queue = [
-      {
-        data: [
-          {
-            id: 's1',
-            final_amount: 30000,
-            paid_amount: 0,
-            member_id: 'm1',
-            members: { display_name: 'an' },
-          },
-          {
-            id: 's2',
-            final_amount: 24000,
-            paid_amount: 0,
-            member_id: 'm1',
-            members: { display_name: 'an' },
-          },
-        ],
-        error: null,
-      },
-    ]
+    h.calls = []
+    h.unpaid = {
+      data: [
+        { snapshot_id: 's1', member_id: 'm1', member_name: 'an', remaining_amount: 30000 },
+        { snapshot_id: 's2', member_id: 'm1', member_name: 'an', remaining_amount: 24000 },
+      ],
+      error: null,
+    }
     h.rpc.mockResolvedValue({ data: { group_code: 'G1', total_amount: 54000 }, error: null })
     w.getComponent(HomeDebtTable).vm.$emit('pay-single', 'm1')
     await flushPromises()
-    expect(h.chains).toHaveLength(1)
-    const chain = h.chains[0]!
-    expect(chain.table).toBe('session_costs_snapshot')
-    expect(chain.calls.map((c) => c.m)).toEqual(['select', 'in', 'neq'])
-    expect(chain.calls[0]!.args).toHaveLength(1)
-    expect(chain.calls[0]!.args[0].replace(/\s+/g, ' ').trim()).toBe(
-      'id, final_amount, paid_amount, member_id, members ( display_name )',
-    )
-    expect(chain.calls[1]!.args).toEqual(['member_id', ['m1']])
-    expect(chain.calls[2]!.args).toEqual(['status', 'paid'])
+    expect(h.calls[0]).toEqual({ fn: 'list_unpaid_snapshots', args: { p_member_ids: ['m1'] } })
     expect(h.rpc).toHaveBeenCalledTimes(1)
     expect(h.rpc).toHaveBeenCalledWith('create_group_payment', { p_snapshot_ids: ['s1', 's2'] })
   })
 
   it('pay single with no unpaid rows: toast.info(debt.noDebt), rpc not called', async () => {
     const { w } = await mountHome()
-    h.queue = [{ data: [], error: null }]
+    h.unpaid = { data: [], error: null }
     w.getComponent(HomeDebtTable).vm.$emit('pay-single', 'm1')
     await flushPromises()
     expect(h.toast.info).toHaveBeenCalledWith(t('debt.noDebt'))

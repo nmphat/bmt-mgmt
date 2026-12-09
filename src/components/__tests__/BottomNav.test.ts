@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import BottomNav from '@/components/BottomNav.vue'
+import { useLangStore } from '@/stores/lang'
 
 async function mountAt(path: string) {
   const router = createRouter({
@@ -31,7 +32,7 @@ describe('BottomNav (I/O matrix)', () => {
     const nav = w.get('nav')
     expect(nav.attributes('data-ds')).toBe('Bottom Nav')
     expect(nav.attributes('data-ds-active')).toBe(active)
-    expect(nav.attributes('aria-label')).toBe('Primary mobile navigation')
+    expect(nav.attributes('aria-label')).toBe(useLangStore().t('shell.primaryMobileNav'))
     const items = w.findAll('[data-ds="Bottom Nav Item"]')
     expect(items.map((i) => i.attributes('href'))).toEqual(['/', '/members', '/sessions'])
     items.forEach((item, i) => {

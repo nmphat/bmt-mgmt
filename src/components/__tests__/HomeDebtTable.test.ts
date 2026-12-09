@@ -155,7 +155,11 @@ describe('HomeDebtTable (I/O matrix)', () => {
     const w = await mountTable({ members: [m1], isAdmin: true })
     const row = dataRows(w)[0]!
     expect(row.attributes('data-ds-selected')).toBe('false')
-    for (const td of row.findAll('td')) expect(td.classes()).toContain('whitespace-nowrap')
+    for (const td of row.findAll('td')) {
+      // the member-name cell wraps long names; every other cell keeps its width
+      const wraps = td.classes().includes('break-words')
+      expect(td.classes().includes('whitespace-nowrap')).toBe(!wraps)
+    }
     expect(row.get('input[type="checkbox"]').attributes('data-ds-size')).toBe('16')
     const link = row.get('a')
     expect(link.attributes('href')).toBe('/member/m1')
@@ -218,6 +222,23 @@ describe('HomeDebtTable (I/O matrix)', () => {
   })
 
   // Row: Load more
+  it('selection follows the visible rows: a filtered-out member leaves count, total and pay-group', async () => {
+    const w = await mountTable({ members: [m1, m2] })
+    await cards(w)[0]!.get('[role="button"]').trigger('click')
+    await cards(w)[1]!.get('[role="button"]').trigger('click')
+    expect(w.get('[data-ds="Floating Selection Bar"]').text()).toContain(
+      t('debt.selectedCount', { count: 2 }),
+    )
+    // a search narrows the list to the first member only
+    await w.setProps({ members: [m1] })
+    const bar = w.get('[data-ds="Floating Selection Bar"]')
+    expect(bar.text()).toContain(t('debt.selectedCount', { count: 1 }))
+    expect(bar.text()).toMatch(/54\.000/)
+    expect(bar.text()).not.toMatch(/84\.000/)
+    await bar.get('[data-ds="Button"]').trigger('click')
+    expect(w.emitted('pay-group')).toEqual([[['m1']]])
+  })
+
   it('load more: emits load-more; disabled with common.loading while loading; hidden without hasMore', async () => {
     const w = await mountTable({ members: [m1], hasMore: true })
     const button = () => w.get('.mt-4.text-center [data-ds="Button"]')

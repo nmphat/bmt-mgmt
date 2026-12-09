@@ -1,14 +1,31 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useAppSettingsStore } from '@/stores/appSettings'
 import AppHeader from '@/components/AppHeader.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import BottomNav from '@/components/BottomNav.vue'
 
 const authStore = useAuthStore()
+const appSettings = useAppSettingsStore()
+const route = useRoute()
+const router = useRouter()
 
 onMounted(async () => {
+  void appSettings.load()
   await authStore.initialize()
 })
+
+// Session expired or signed out in another tab while on a protected page: send to login.
+watch(
+  () => authStore.isAuthenticated,
+  (signedIn) => {
+    if (!signedIn && !authStore.loading && route.matched.some((r) => r.meta.requiresAuth)) {
+      router.replace({ name: 'login', query: { redirect: route.fullPath, reason: 'auth' } })
+    }
+  },
+)
 </script>
 
 <template>
@@ -23,10 +40,12 @@ onMounted(async () => {
       - Toasts: above non-modal fixed bars, offset on mobile so they do not cover nav/group CTAs.
     -->
     <main class="app-main-safe">
-      <router-view />
+      <!-- keyed by timezone so every formatted time re-renders when the admin changes it -->
+      <router-view :key="appSettings.timezone" />
     </main>
 
     <BottomNav />
+    <ConfirmDialog />
   </div>
 </template>
 

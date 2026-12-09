@@ -219,6 +219,10 @@ Lịch thuê sân cụ thể, mỗi row là một khung giờ của một sân. 
 | `end_time`        | timestamptz |                                      |
 | `price_per_hour`  | numeric     | NOT NULL DEFAULT 0                   |
 
+### `app_settings`
+
+Key/value cài đặt toàn app (hiện chỉ `app_timezone`, mặc định `Asia/Ho_Chi_Minh`). RLS bật, **không policy, không grant**: chỉ đọc/ghi qua `get_app_settings()` (anon + authenticated) và `set_app_setting(key, value)` (admin, key nằm trong whitelist, múi giờ phải có trong `pg_timezone_names`).
+
 ### `shuttle_types`
 
 Danh mục loại cầu. Admin quản lý ở Settings.
@@ -268,3 +272,9 @@ Tổng hợp số liệu cho từng session (dùng ở Dashboard).
 Chi tiết từng buổi nợ của 1 member. Dùng ở trang Member Detail.
 
 **Columns chính:** `snapshot_id, member_id, session_id, session_title, start_time, final_amount, paid_amount, remaining_amount, status, payment_code`
+
+## RPC layer (client không đọc/ghi bảng trực tiếp)
+
+App chỉ gọi RPC (`supabase.rpc`); `src/__tests__/dataAccess.gate.test.ts` fail nếu có `supabase.from(...)` ngoài test, hoặc RPC được gọi mà không có trong `docs/sql-export/06_functions.sql`. Đọc: `list_members`, `get_member`, `get_my_profile`, `get_member_detail`, `list_member_debts`, `get_member_debt`, `list_unpaid_snapshots`, `get_snapshots_payment_status`, `list_bank_configs`, `list_shuttle_types`, `get_app_settings`, `list_session_extra_charges`, `get_session_detail`, `get_session_costs`, `list_session_snapshots`. Ghi (admin): `add_member`, `update_member`, `delete_member`, `add_bank_config`, `set_active_bank_config`, `delete_bank_config`, `upsert_shuttle_type`, `reorder_shuttle_types`, `set_app_setting`, `add_session_extra_charge`, `delete_session_extra_charge`, `set_member_presence`, `cancel_session`, `add_cash_payment_for_member`. `create_group_payment` vẫn cho anon (khách tự thanh toán).
+
+**Chi phí live chỉ admin xem:** `get_session_detail` trả mọi trường tiền = 0 và `costs_hidden = true`, `get_session_costs` trả rỗng, `list_session_extra_charges` trả rỗng — khi người gọi không phải admin và buổi còn `open`. Việc *cưỡng chế* ở DB chỉ trọn vẹn sau phase lockdown (thu hồi SELECT trực tiếp lên bảng/view cost và EXECUTE `calculate_session_costs` của anon).

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useLangStore } from '@/stores/lang'
 import { useRouter } from 'vue-router'
@@ -14,6 +14,7 @@ const router = useRouter()
 const myDebt = ref(0)
 const loadingDebt = ref(false)
 const userMenuOpen = ref(false)
+const menuRoot = ref<HTMLElement | null>(null)
 let debtFetchToken = 0
 
 const displayName = computed(() => {
@@ -37,10 +38,7 @@ async function fetchMyDebt() {
 
   try {
     loadingDebt.value = true
-    const { data, error } = await supabase
-      .from('view_member_debt_summary')
-      .select('total_debt')
-      .eq('member_id', profileId)
+    const { data, error } = await supabase.rpc('get_member_debt', { p_member_id: profileId })
 
     if (error) {
       console.warn('Error fetching debt:', error)
@@ -52,7 +50,7 @@ async function fetchMyDebt() {
       authStore.profile?.id === profileId &&
       authStore.isAuthenticated
     ) {
-      myDebt.value = data?.[0]?.total_debt || 0
+      myDebt.value = Number(data?.[0]?.total_debt) || 0
     }
   } catch (e) {
     console.error('Exception fetching debt:', e)
@@ -62,6 +60,46 @@ async function fetchMyDebt() {
     }
   }
 }
+
+function menuItems() {
+  return Array.from(menuRoot.value?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])
+}
+
+function closeUserMenu(restoreFocus = false) {
+  userMenuOpen.value = false
+  if (restoreFocus)
+    menuRoot.value?.querySelector<HTMLElement>('[data-ds="User Menu Trigger"]')?.focus()
+}
+
+function onMenuKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape') {
+    closeUserMenu(true)
+    return
+  }
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+  const items = menuItems()
+  if (items.length === 0) return
+  e.preventDefault()
+  const at = items.indexOf(document.activeElement as HTMLElement)
+  const next =
+    e.key === 'ArrowDown' ? (at + 1) % items.length : (at - 1 + items.length) % items.length
+  items[next]!.focus()
+}
+
+function onOutsidePointer(e: Event) {
+  if (menuRoot.value && !menuRoot.value.contains(e.target as Node)) closeUserMenu()
+}
+
+watch(userMenuOpen, async (open) => {
+  if (open) {
+    document.addEventListener('pointerdown', onOutsidePointer)
+    await nextTick()
+    menuItems()[0]?.focus()
+  } else {
+    document.removeEventListener('pointerdown', onOutsidePointer)
+  }
+})
+onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutsidePointer))
 
 async function handleLogout() {
   userMenuOpen.value = false
@@ -105,7 +143,7 @@ watch(
     :data-ds-auth="authStore.isAuthenticated ? 'Signed In' : 'Guest'"
     class="sticky top-0 z-50 border-b border-line-divider bg-surface-card/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-surface-card/90 sm:px-6 lg:px-8"
   >
-    <div class="mx-auto flex h-14 max-w-[76rem] items-center justify-between">
+    <div class="mx-auto flex h-14 max-w-[var(--page-max-w)] items-center justify-between">
       <!-- Logo / Title -->
       <router-link
         to="/"
@@ -138,7 +176,7 @@ watch(
       </router-link>
 
       <!-- Desktop public navigation mirrors the three mobile tabs without exposing login/admin. -->
-      <nav class="hidden md:flex h-14 items-stretch gap-6 mx-6">
+      <nav :aria-label="t('shell.primaryNav')" class="hidden md:flex h-14 items-stretch gap-6 mx-6">
         <router-link v-slot="{ href, navigate, isActive, isExactActive }" to="/" custom>
           <a
             :href="href"
@@ -201,7 +239,7 @@ watch(
           @click="selectLang(langStore.currentLang === 'vi' ? 'en' : 'vi')"
           class="flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-xl px-2 text-sm transition-colors duration-200 hover:bg-surface-muted active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-line-focus"
           :title="langStore.currentLang === 'vi' ? t('nav.switchEn') : t('nav.switchVi')"
-          :aria-label="t('shell.languageSwitcher')"
+          :aria-label="langStore.currentLang === 'vi' ? t('nav.switchEn') : t('nav.switchVi')"
         >
           <span class="text-base leading-none">{{
             langStore.currentLang === 'vi' ? '🇻🇳' : '🇺🇸'
@@ -220,14 +258,14 @@ watch(
               : 'bg-status-success-subtle text-status-success-strong border-status-success-border'
           "
         >
-          <Wallet class="size-3.5" />
+          <Wallet class="size-3.5" aria-hidden="true" />
           <span v-if="myDebt > 0">{{ t('debt.prefix') }}: {{ formatCurrency(myDebt) }}</span>
           <span v-else>{{ t('debt.clean') }}</span>
         </div>
 
         <!-- 3. Authenticated user menu. Guests intentionally get no login link/button. -->
         <template v-if="authStore.isAuthenticated">
-          <div class="relative">
+          <div ref="menuRoot" class="relative" @keydown="onMenuKeydown">
             <button
               data-ds="User Menu Trigger"
               data-ds-state="Default"
@@ -287,7 +325,7 @@ watch(
                 class="flex h-11 w-full items-center gap-2 px-4 py-2 text-left text-sm text-status-danger-action transition-colors duration-150 hover:bg-status-danger-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-line-focus"
                 role="menuitem"
               >
-                <LogOut class="size-4" />
+                <LogOut class="size-4" aria-hidden="true" />
                 {{ t('auth.logout') }}
               </button>
             </div>

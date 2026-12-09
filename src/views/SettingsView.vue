@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from '@/composables/useConfirm'
 import { computed, onMounted, reactive, ref } from 'vue'
 import {
   ChevronLeft,
@@ -10,9 +11,10 @@ import {
   Trash2,
   X,
 } from 'lucide-vue-next'
-import { DEFAULT_BANK_CONFIG, type BankConfig, type ShuttleType } from '@/types'
+import { DEFAULT_BANK_TEMPLATE, type BankConfig, type ShuttleType } from '@/types'
 import { useBankConfigStore } from '@/stores/bankConfig'
-import { useShuttleTypes } from '@/composables/useShuttleTypes'
+import ShuttleCatalog from '@/components/settings/ShuttleCatalog.vue'
+import TimezoneSetting from '@/components/settings/TimezoneSetting.vue'
 import { formatCurrency } from '@/utils/formatters'
 import { useLangStore } from '@/stores/lang'
 import { useToast } from 'vue-toastification'
@@ -22,6 +24,7 @@ import EmptyState from '@/components/ui/EmptyState.vue'
 import FormField from '@/components/ui/FormField.vue'
 import IconButton from '@/components/ui/IconButton.vue'
 import Input from '@/components/ui/Input.vue'
+import PageContainer from '@/components/ui/PageContainer.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import SectionHeader from '@/components/ui/SectionHeader.vue'
 
@@ -36,10 +39,10 @@ const saving = ref(false)
 const activeActionId = ref<string | null>(null)
 
 const form = reactive({
-  bank_id: DEFAULT_BANK_CONFIG.bank_id,
-  account_number: DEFAULT_BANK_CONFIG.account_number,
-  account_name: DEFAULT_BANK_CONFIG.account_name,
-  template: DEFAULT_BANK_CONFIG.template,
+  bank_id: '',
+  account_number: '',
+  account_name: '',
+  template: DEFAULT_BANK_TEMPLATE,
 })
 
 onMounted(async () => {
@@ -52,10 +55,10 @@ onMounted(async () => {
 })
 
 function resetForm() {
-  form.bank_id = DEFAULT_BANK_CONFIG.bank_id
-  form.account_number = DEFAULT_BANK_CONFIG.account_number
-  form.account_name = DEFAULT_BANK_CONFIG.account_name
-  form.template = DEFAULT_BANK_CONFIG.template
+  form.bank_id = ''
+  form.account_number = ''
+  form.account_name = ''
+  form.template = DEFAULT_BANK_TEMPLATE
 }
 
 function toggleAddForm() {
@@ -75,7 +78,7 @@ async function handleAddBank() {
       bank_id: form.bank_id,
       account_number: form.account_number,
       account_name: form.account_name,
-      template: form.template || DEFAULT_BANK_CONFIG.template,
+      template: form.template || DEFAULT_BANK_TEMPLATE,
       is_active: configs.value.length === 0,
     })
     toast.success(t.value('settings.saveSuccess'))
@@ -105,7 +108,7 @@ async function handleSetDefault(config: BankConfig) {
 }
 
 async function handleDeleteBank(config: BankConfig) {
-  if (!window.confirm(t.value('settings.deleteConfirm'))) return
+  if (!(await confirmAction(t.value('settings.deleteConfirm'), { danger: true }))) return
 
   try {
     activeActionId.value = config.id
@@ -118,59 +121,10 @@ async function handleDeleteBank(config: BankConfig) {
     activeActionId.value = null
   }
 }
-
-// Shuttle types
-const {
-  types: shuttleTypes,
-  loading: shuttleLoading,
-  fetchTypes,
-  addType,
-  toggleActive,
-} = useShuttleTypes()
-const showShuttleForm = ref(false)
-const shuttleForm = reactive({
-  name: '',
-  tube_price: 0,
-  per_tube: 12,
-})
-
-onMounted(async () => {
-  try {
-    await fetchTypes()
-  } catch (error) {
-    console.error('Error loading shuttle types:', error)
-  }
-})
-
-async function handleAddShuttleType() {
-  try {
-    await addType({
-      name: shuttleForm.name,
-      tube_price: shuttleForm.tube_price,
-      per_tube: shuttleForm.per_tube,
-      is_active: true,
-    })
-    shuttleForm.name = ''
-    shuttleForm.tube_price = 0
-    shuttleForm.per_tube = 12
-    showShuttleForm.value = false
-    toast.success(t.value('common.save'))
-  } catch (error: any) {
-    toast.error(error.message || t.value('shuttle.addError'))
-  }
-}
-
-async function handleToggleShuttleActive(st: ShuttleType) {
-  try {
-    await toggleActive(st)
-  } catch (error: any) {
-    toast.error(error.message || 'Error updating shuttle type')
-  }
-}
 </script>
 
 <template>
-  <div class="mx-auto max-w-3xl px-4 py-6 sm:px-6 lg:px-8">
+  <PageContainer width="Narrow">
     <div class="mb-6">
       <Button as="RouterLink" to="/" size="Default" variant="Ghost" :leading-icon="ChevronLeft">
         {{ t('common.backToHome') }}
@@ -332,91 +286,7 @@ async function handleToggleShuttleActive(st: ShuttleType) {
       </p>
     </section>
 
-    <!-- Shuttle Types Catalogue -->
-    <section class="mt-6 rounded-xl border border-line-divider bg-surface-card shadow-sm">
-      <SectionHeader variant="Plain Title" :title="t('shuttle.catalogTitle')">
-        <template #actions>
-          <Button
-            size="Default"
-            variant="Ghost"
-            :leading-icon="showShuttleForm ? X : Plus"
-            @click="showShuttleForm = !showShuttleForm"
-          >
-            {{ t('shuttle.addType') }}
-          </Button>
-        </template>
-      </SectionHeader>
-
-      <form
-        v-if="showShuttleForm"
-        class="grid gap-3 border-b border-line-divider bg-surface-subtle px-5 py-4 sm:grid-cols-2"
-        @submit.prevent="handleAddShuttleType"
-      >
-        <FormField :label="t('shuttle.type')" label-style="Caps" v-slot="{ controlProps }">
-          <Input v-model="shuttleForm.name" v-bind="controlProps" size="Default" required />
-        </FormField>
-        <FormField :label="t('shuttle.tubePrice')" label-style="Caps" v-slot="{ controlProps }">
-          <Input
-            v-model.number="shuttleForm.tube_price"
-            v-bind="controlProps"
-            size="Default"
-            type="number"
-            min="0"
-            step="1000"
-            required
-          />
-        </FormField>
-        <FormField :label="t('shuttle.perTube')" label-style="Caps" v-slot="{ controlProps }">
-          <Input
-            v-model.number="shuttleForm.per_tube"
-            v-bind="controlProps"
-            size="Default"
-            type="number"
-            min="1"
-            required
-          />
-        </FormField>
-        <div class="flex items-end">
-          <Button type="submit" size="Default" class="w-full sm:w-auto">
-            {{ t('common.save') }}
-          </Button>
-        </div>
-      </form>
-
-      <EmptyState v-if="shuttleLoading" align="Left" size="Small">
-        {{ t('common.loading') }}
-      </EmptyState>
-      <EmptyState v-else-if="shuttleTypes.length === 0" align="Left" size="Small">
-        {{ t('shuttle.catalogEmpty') }}
-      </EmptyState>
-      <div v-else>
-        <div
-          v-for="st in shuttleTypes"
-          :key="st.id"
-          class="flex items-center gap-3 border-b border-line-subtle px-5 py-4 last:border-b-0"
-        >
-          <button
-            type="button"
-            class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center transition hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:ring-offset-2"
-            :title="st.is_active ? t('shuttle.active') : t('shuttle.inactive')"
-            :aria-label="st.is_active ? t('shuttle.active') : t('shuttle.inactive')"
-            @click="handleToggleShuttleActive(st)"
-          >
-            <CircleCheck
-              v-if="st.is_active"
-              class="size-5 text-fg-success-soft"
-              aria-hidden="true"
-            />
-            <Circle v-else class="size-5 text-fg-faint" aria-hidden="true" />
-          </button>
-          <div class="min-w-0 flex-1">
-            <span class="text-sm font-bold text-fg-primary">{{ st.name }}</span>
-            <p class="text-xs text-fg-muted">
-              {{ formatCurrency(st.tube_price) }} / {{ st.per_tube }} {{ t('shuttle.perTube') }}
-            </p>
-          </div>
-        </div>
-      </div>
-    </section>
-  </div>
+    <ShuttleCatalog />
+    <TimezoneSetting />
+  </PageContainer>
 </template>

@@ -6,27 +6,23 @@ import MemberView from '@/views/MemberView.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useLangStore } from '@/stores/lang'
 
-// One Supabase chain builder per `from()` call; the record keeps the chain for exact payload assertions.
+const confirmMock = vi.hoisted(() => vi.fn())
+vi.mock('@/composables/useConfirm', () => ({
+  confirmAction: (...a: unknown[]) => confirmMock(...a),
+}))
+
+// RPC mock: every call resolves with `h.result` and is recorded for exact argument assertions.
 const h = vi.hoisted(() => ({
   result: { data: null, error: null } as any,
-  chains: [] as { table: string; calls: { m: string; args: any[] }[] }[],
+  calls: [] as { fn: string; args: any }[],
   toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
 }))
 
 vi.mock('@/lib/supabase', () => ({
   supabase: {
-    from: vi.fn((table: string) => {
-      const record = { table, calls: [] as { m: string; args: any[] }[] }
-      h.chains.push(record)
-      const builder: any = {}
-      for (const method of ['select', 'eq', 'order', 'insert', 'update', 'delete', 'single']) {
-        builder[method] = vi.fn((...args: any[]) => {
-          record.calls.push({ m: method, args })
-          return builder
-        })
-      }
-      builder.then = (resolve: any) => resolve(h.result)
-      return builder
+    rpc: vi.fn((fn: string, args: any) => {
+      h.calls.push({ fn, args })
+      return h.result instanceof Promise ? h.result : Promise.resolve(h.result)
     }),
   },
 }))
@@ -66,9 +62,7 @@ async function mountMembers(who: Who) {
 }
 
 type W = Awaited<ReturnType<typeof mountMembers>>['w']
-const chainWith = (method: string) => h.chains.find((c) => c.calls.some((x) => x.m === method))
-const chainArgs = (method: string) =>
-  chainWith(method)?.calls.find((x) => x.m === method)?.args as any[] | undefined
+const callOf = (fn: string) => h.calls.find((c) => c.fn === fn)
 const pageAction = (w: W) => w.get('[data-ds="Page Header"] [data-ds="Button"]')
 const addForm = (w: W) => w.get('form.grid')
 // View mode: 0 = edit, 1 = delete. Edit mode: 0 = save, 1 = cancel.
@@ -81,7 +75,7 @@ const rowCancel = (w: W) => rowIcon(w, 1)
 describe('MemberView (I/O matrix)', () => {
   beforeEach(() => {
     h.result = { data: null, error: null }
-    h.chains = []
+    h.calls = []
     h.toast.error.mockReset()
     h.toast.success.mockReset()
     h.toast.info.mockReset()
@@ -174,7 +168,7 @@ describe('MemberView (I/O matrix)', () => {
   })
 
   // Row: Add member
-  it('add member: insert([{display_name: trimmed, role: admin, is_active: true}]) and the form closes', async () => {
+  it('add member: add_member with trimmed name and the form closes', async () => {
     h.result = { data: [member('m1', 'An')], error: null }
     const { w } = await mountMembers('admin')
     await pageAction(w).trigger('click')
@@ -185,9 +179,11 @@ describe('MemberView (I/O matrix)', () => {
     await form.trigger('submit')
     await flushPromises()
 
-    expect(chainArgs('insert')![0]).toEqual([
-      { display_name: 'Chi', role: 'admin', is_active: true },
-    ])
+    expect(callOf('add_member')!.args).toEqual({
+      p_display_name: 'Chi',
+      p_role: 'admin',
+      p_is_active: true,
+    })
     expect(h.toast.success).toHaveBeenCalledWith(t('toast.memberAdded'))
     expect(w.find('form.grid').exists()).toBe(false)
     expect(w.findAll('article')).toHaveLength(2)
@@ -215,7 +211,7 @@ describe('MemberView (I/O matrix)', () => {
     await addForm(w).trigger('submit')
     await flushPromises()
     expect(h.toast.error).toHaveBeenCalledWith(t('member.nameRequired'))
-    expect(chainWith('insert')).toBeUndefined()
+    expect(callOf('add_member')).toBeUndefined()
   })
 
   it('add member: duplicate name -> member.duplicateName, insert not called', async () => {
@@ -227,7 +223,7 @@ describe('MemberView (I/O matrix)', () => {
     await form.trigger('submit')
     await flushPromises()
     expect(h.toast.error).toHaveBeenCalledWith(t('member.duplicateName'))
-    expect(chainWith('insert')).toBeUndefined()
+    expect(callOf('add_member')).toBeUndefined()
   })
 
   it('add member: Create Button data-ds-state Loading and disabled while actionLoading', async () => {
@@ -282,7 +278,7 @@ describe('MemberView (I/O matrix)', () => {
   })
 
   // Row: Edit member (desktop and mobile)
-  it('edit member (mobile card): update payload with updated_at + .eq(id), leaves edit mode', async () => {
+  it('edit member (mobile card): update_member payload, leaves edit mode', async () => {
     h.result = { data: [member('m1', 'An', 'member', true)], error: null }
     const { w } = await mountMembers('admin')
     const editBtn = w
@@ -296,12 +292,12 @@ describe('MemberView (I/O matrix)', () => {
     await form.trigger('submit')
     await flushPromises()
 
-    const chain = chainWith('update')!
-    expect(chain.calls.map((c) => c.m)).toEqual(['update', 'eq'])
-    expect(chain.calls[0]!.args).toEqual([
-      { display_name: 'An 2', role: 'member', is_active: true, updated_at: expect.any(String) },
-    ])
-    expect(chain.calls[1]!.args).toEqual(['id', 'm1'])
+    expect(callOf('update_member')!.args).toEqual({
+      p_id: 'm1',
+      p_display_name: 'An 2',
+      p_role: 'member',
+      p_is_active: true,
+    })
     expect(w.find('article form').exists()).toBe(false)
     expect(w.get('article').get('h2').text()).toBe('An 2')
   })
@@ -322,12 +318,12 @@ describe('MemberView (I/O matrix)', () => {
     h.result = { data: null, error: null }
     await rowSave(w).trigger('click')
     await flushPromises()
-    const chain = chainWith('update')!
-    expect(chain.calls.map((c) => c.m)).toEqual(['update', 'eq'])
-    expect(chain.calls[0]!.args).toEqual([
-      { display_name: 'An 3', role: 'member', is_active: true, updated_at: expect.any(String) },
-    ])
-    expect(chain.calls[1]!.args).toEqual(['id', 'm1'])
+    expect(callOf('update_member')!.args).toEqual({
+      p_id: 'm1',
+      p_display_name: 'An 3',
+      p_role: 'member',
+      p_is_active: true,
+    })
     expect(w.find('tbody tr input').exists()).toBe(false)
   })
 
@@ -339,13 +335,13 @@ describe('MemberView (I/O matrix)', () => {
     await rowSave(w).trigger('click')
     await flushPromises()
     expect(h.toast.error).toHaveBeenCalledWith(t('member.nameRequired'))
-    expect(chainWith('update')).toBeUndefined()
+    expect(callOf('update_member')).toBeUndefined()
 
     await w.get('tbody tr input[type="text"]').setValue('Binh')
     await rowSave(w).trigger('click')
     await flushPromises()
     expect(h.toast.error).toHaveBeenCalledWith(t('member.duplicateName'))
-    expect(chainWith('update')).toBeUndefined()
+    expect(callOf('update_member')).toBeUndefined()
 
     await rowCancel(w).trigger('click')
     await flushPromises()
@@ -354,27 +350,25 @@ describe('MemberView (I/O matrix)', () => {
   })
 
   // Row: Delete member
-  it('delete member: delete().eq(id) after confirm and the member is removed', async () => {
+  it('delete member: delete_member(id) after confirm and the member is removed', async () => {
     h.result = { data: [member('m1', 'An')], error: null }
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const confirm = confirmMock.mockResolvedValue(true)
     const { w } = await mountMembers('admin')
     await rowDelete(w).trigger('click')
     await flushPromises()
-    const chain = chainWith('delete')!
-    expect(chain.calls.map((c) => c.m)).toEqual(['delete', 'eq'])
-    expect(chain.calls[1]!.args).toEqual(['id', 'm1'])
-    expect(confirm).toHaveBeenCalledWith(t('member.deleteConfirm', { name: 'An' }))
+    expect(callOf('delete_member')!.args).toEqual({ p_id: 'm1' })
+    expect(confirmMock.mock.calls.at(-1)![0]).toBe(t('member.deleteConfirm', { name: 'An' }))
     expect(w.findAll('tbody tr')).toHaveLength(0)
     expect(h.toast.success).toHaveBeenCalledWith(t('toast.memberDeleted'))
   })
 
   it('delete member: confirm false does not call delete', async () => {
     h.result = { data: [member('m1', 'An')], error: null }
-    vi.spyOn(window, 'confirm').mockReturnValue(false)
+    confirmMock.mockResolvedValue(false)
     const { w } = await mountMembers('admin')
     await rowDelete(w).trigger('click')
     await flushPromises()
-    expect(chainWith('delete')).toBeUndefined()
+    expect(callOf('delete_member')).toBeUndefined()
     expect(w.findAll('tbody tr')).toHaveLength(1)
   })
 })

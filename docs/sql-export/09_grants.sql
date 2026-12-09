@@ -93,3 +93,78 @@ REVOKE EXECUTE ON FUNCTION public.batch_add_members_to_session(uuid, uuid[]) FRO
 
 GRANT  EXECUTE ON FUNCTION public.add_member_to_session_full_presence(uuid, uuid) TO authenticated;
 GRANT  EXECUTE ON FUNCTION public.batch_add_members_to_session(uuid, uuid[]) TO authenticated;
+
+REVOKE EXECUTE ON FUNCTION public.add_session_extra_charge(uuid, uuid, numeric, text) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.delete_session_extra_charge(uuid) FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION public.add_session_extra_charge(uuid, uuid, numeric, text) TO authenticated;
+GRANT  EXECUTE ON FUNCTION public.delete_session_extra_charge(uuid) TO authenticated;
+REVOKE EXECUTE ON FUNCTION public.list_session_extra_charges(uuid) FROM PUBLIC;
+GRANT  EXECUTE ON FUNCTION public.list_session_extra_charges(uuid) TO anon, authenticated;
+
+REVOKE EXECUTE ON FUNCTION public.add_bank_config(text,text,text,text,boolean) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.set_active_bank_config(uuid) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.delete_bank_config(uuid) FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION public.add_bank_config(text,text,text,text,boolean) TO authenticated;
+GRANT  EXECUTE ON FUNCTION public.set_active_bank_config(uuid) TO authenticated;
+GRANT  EXECUTE ON FUNCTION public.delete_bank_config(uuid) TO authenticated;
+REVOKE EXECUTE ON FUNCTION public.list_bank_configs() FROM PUBLIC;
+GRANT  EXECUTE ON FUNCTION public.list_bank_configs() TO anon, authenticated;
+
+REVOKE EXECUTE ON FUNCTION public.add_member(text,text,boolean) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.update_member(uuid,text,text,boolean) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.delete_member(uuid) FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION public.add_member(text,text,boolean) TO authenticated;
+GRANT  EXECUTE ON FUNCTION public.update_member(uuid,text,text,boolean) TO authenticated;
+GRANT  EXECUTE ON FUNCTION public.delete_member(uuid) TO authenticated;
+REVOKE EXECUTE ON FUNCTION public.list_members() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.get_member(uuid) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.get_my_profile() FROM PUBLIC;
+GRANT  EXECUTE ON FUNCTION public.list_members() TO anon, authenticated;
+GRANT  EXECUTE ON FUNCTION public.get_member(uuid) TO anon, authenticated;
+GRANT  EXECUTE ON FUNCTION public.get_my_profile() TO authenticated;
+
+REVOKE EXECUTE ON FUNCTION public.get_member_detail(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_member_detail(uuid) TO anon, authenticated;
+
+REVOKE EXECUTE ON FUNCTION public.list_member_debts(text,int,int) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.get_member_debt(uuid) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.list_unpaid_snapshots(uuid[]) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.get_snapshots_payment_status(uuid[],text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.list_member_debts(text,int,int) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_member_debt(uuid) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.list_unpaid_snapshots(uuid[]) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_snapshots_payment_status(uuid[],text) TO anon, authenticated;
+
+REVOKE EXECUTE ON FUNCTION public.is_admin_caller() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.get_session_detail(uuid) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.get_session_costs(uuid) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.list_session_snapshots(uuid) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.set_member_presence(uuid,uuid,uuid[],boolean) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.cancel_session(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.is_admin_caller() TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_session_detail(uuid) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_session_costs(uuid) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.list_session_snapshots(uuid) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.set_member_presence(uuid,uuid,uuid[],boolean) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.cancel_session(uuid) TO authenticated;
+
+REVOKE EXECUTE ON FUNCTION public.add_cash_payment_for_member(uuid, numeric, text) FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION public.add_cash_payment_for_member(uuid, numeric, text) TO authenticated;
+
+
+
+
+
+REVOKE EXECUTE ON FUNCTION public.reorder_shuttle_types(uuid[]) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.upsert_shuttle_type(uuid,text,numeric,integer,boolean) FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION public.reorder_shuttle_types(uuid[]) TO authenticated;
+GRANT  EXECUTE ON FUNCTION public.upsert_shuttle_type(uuid,text,numeric,integer,boolean) TO authenticated;
+GRANT  EXECUTE ON FUNCTION public.list_shuttle_types() TO anon, authenticated;
+
+REVOKE EXECUTE ON FUNCTION public.set_app_setting(text,text) FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION public.set_app_setting(text,text) TO authenticated;
+REVOKE EXECUTE ON FUNCTION public.get_app_settings() FROM PUBLIC;
+GRANT  EXECUTE ON FUNCTION public.get_app_settings() TO anon, authenticated;
+
+REVOKE EXECUTE ON FUNCTION public.list_sessions(text,text[],uuid[],date,date,text,integer,integer,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.list_sessions(text,text[],uuid[],date,date,text,integer,integer,text) TO anon, authenticated;

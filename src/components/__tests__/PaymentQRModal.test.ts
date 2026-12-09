@@ -5,44 +5,32 @@ import PaymentQRModal from '@/components/PaymentQRModal.vue'
 import { useLangStore } from '@/stores/lang'
 import type { CostSnapshot, GroupPaymentData } from '@/types'
 
-// One Supabase chain per `from()` call; the record keeps the calls for exact assertions. `bank_config` resolves
-// with one bank, every other table with `h.poll`.
+// RPC mock: `list_bank_configs` resolves with `h.banks`, the payment-status poll with `h.poll` (its arguments are kept in
+// `h.polls`).
+const BANK = {
+  id: 'b1',
+  bank_id: 'tpb',
+  account_number: '123',
+  account_name: 'CLB',
+  template: 'compact2',
+  is_active: true,
+}
 const h = vi.hoisted(() => ({
+  banks: [] as any[],
   poll: { data: null, error: null } as any,
-  chains: [] as { table: string; calls: { m: string; args: any[] }[] }[],
+  polls: [] as any[],
   toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
 }))
 
 vi.mock('@/lib/supabase', () => ({
   supabase: {
-    from: vi.fn((table: string) => {
-      const record = { table, calls: [] as { m: string; args: any[] }[] }
-      h.chains.push(record)
-      const result =
-        table === 'bank_config'
-          ? {
-              data: [
-                {
-                  id: 'b1',
-                  bank_id: 'tpb',
-                  account_number: '123',
-                  account_name: 'CLB',
-                  template: 'compact2',
-                  is_active: true,
-                },
-              ],
-              error: null,
-            }
-          : h.poll
-      const builder: any = {}
-      for (const method of ['select', 'eq', 'order', 'in', 'single']) {
-        builder[method] = vi.fn((...args: any[]) => {
-          record.calls.push({ m: method, args })
-          return builder
-        })
+    rpc: vi.fn(async (fn: string, args: any) => {
+      if (fn === 'list_bank_configs') return { data: h.banks, error: null }
+      if (fn === 'get_snapshots_payment_status') {
+        h.polls.push(args)
+        return h.poll
       }
-      builder.then = (resolve: any, reject: any) => Promise.resolve(result).then(resolve, reject)
-      return builder
+      return { data: null, error: { message: `unexpected rpc ${fn}` } }
     }),
   },
 }))
@@ -79,12 +67,12 @@ async function open(props: Record<string, any> = {}) {
   await flushPromises()
   return w
 }
-const pollCalls = () => h.chains.filter((c) => c.table === 'session_costs_snapshot')
 
 beforeEach(() => {
   vi.useFakeTimers()
   h.poll = { data: null, error: null }
-  h.chains = []
+  h.banks = [BANK]
+  h.polls = []
   vi.clearAllMocks()
 })
 afterEach(() => {
@@ -122,19 +110,22 @@ describe('PaymentQRModal (I/O matrix)', () => {
     expect(footerBtn.text()).toBe(t('payment.doneButton'))
   })
 
-  it('poll paid: queries the snapshot, emits payment-complete, shows Result State and Success footer', async () => {
-    h.poll = { data: { paid_amount: 54000, final_amount: 54000, status: 'paid' }, error: null }
+  it('no bank configured: shows the not-configured notice and no QR image', async () => {
+    h.banks = []
+    const w = await open()
+    expect(w.get('[data-testid="qr-no-bank"]').text()).toBe(t('payment.noBankConfigured'))
+    expect(w.find('[data-ds="QR Image"]').exists()).toBe(false)
+  })
+
+  it('poll paid: asks get_snapshots_payment_status, emits payment-complete, shows Result State and Success footer', async () => {
+    h.poll = {
+      data: [{ id: 'snap1', paid_amount: 54000, final_amount: 54000, status: 'paid' }],
+      error: null,
+    }
     const w = await open()
     await vi.advanceTimersByTimeAsync(5000)
     await flushPromises()
-    expect(pollCalls()[0]).toEqual({
-      table: 'session_costs_snapshot',
-      calls: [
-        { m: 'select', args: ['paid_amount, final_amount, status'] },
-        { m: 'eq', args: ['id', 'snap1'] },
-        { m: 'single', args: [] },
-      ],
-    })
+    expect(h.polls[0]).toEqual({ p_snapshot_ids: ['snap1'], p_payment_code: null })
     expect(w.emitted('payment-complete')).toHaveLength(1)
     expect(w.get('[data-ds="Payment QR Body"]').attributes('data-ds-state')).toBe('Paid')
     expect(w.get('[data-ds="Result State"]').attributes('data-ds-style')).toBe('Circle')
@@ -164,13 +155,7 @@ describe('PaymentQRModal (I/O matrix)', () => {
     expect(rows.every((r) => r.attributes('data-ds-style') === 'Simple')).toBe(true)
     await vi.advanceTimersByTimeAsync(5000)
     await flushPromises()
-    expect(pollCalls()[0]).toEqual({
-      table: 'session_costs_snapshot',
-      calls: [
-        { m: 'select', args: ['id, paid_amount, final_amount, status'] },
-        { m: 'in', args: ['id', ['s1', 's2']] },
-      ],
-    })
+    expect(h.polls[0]).toEqual({ p_snapshot_ids: ['s1', 's2'], p_payment_code: null })
   })
 
   it('copy: writes the transfer content and shows the Copied state', async () => {

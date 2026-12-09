@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { confirmAction } from '@/composables/useConfirm'
 import { ref, computed, onMounted, watch } from 'vue'
 import { supabase } from '@/lib/supabase'
 import { useLangStore } from '@/stores/lang'
 import { useToast } from 'vue-toastification'
 import { Trash2, Plus, Receipt } from 'lucide-vue-next'
 import type { ExtraCharge, Member } from '@/types'
+import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import FormField from '@/components/ui/FormField.vue'
@@ -63,23 +65,24 @@ function formatCurrency(value: number) {
   return currencyFormatter.format(value)
 }
 
+const loadError = ref(false)
+
 async function fetchCharges() {
   loading.value = true
+  loadError.value = false
   try {
-    const { data, error } = await supabase
-      .from('session_extra_charges')
-      .select('*, member:members(display_name)')
-      .eq('session_id', props.sessionId)
-      .order('created_at', { ascending: true })
-
+    const { data, error } = await supabase.rpc('list_session_extra_charges', {
+      p_session_id: props.sessionId,
+    })
     if (error) throw error
 
-    charges.value = (data || []).map((c: any) => ({
+    charges.value = ((data as any[]) || []).map((c) => ({
       ...c,
-      display_name: c.member?.display_name || t.value('common.unknown'),
+      display_name: c.display_name || t.value('common.unknown'),
     }))
   } catch (error) {
     console.error('Error fetching extra charges:', error)
+    loadError.value = true
   } finally {
     loading.value = false
   }
@@ -87,6 +90,7 @@ async function fetchCharges() {
 
 async function addCharge() {
   if (!chargeForm.value.memberId || chargeForm.value.amount === 0) return
+  if (submitting.value) return
   if (!allowedMemberIds.value.has(chargeForm.value.memberId)) {
     toast.error(t.value('toast.error', { message: t.value('session.registerError') }))
     return
@@ -94,11 +98,11 @@ async function addCharge() {
 
   try {
     submitting.value = true
-    const { error } = await supabase.from('session_extra_charges').insert({
-      session_id: props.sessionId,
-      member_id: chargeForm.value.memberId,
-      amount: chargeForm.value.amount,
-      note: chargeForm.value.note,
+    const { error } = await supabase.rpc('add_session_extra_charge', {
+      p_session_id: props.sessionId,
+      p_member_id: chargeForm.value.memberId,
+      p_amount: chargeForm.value.amount,
+      p_note: chargeForm.value.note,
     })
 
     if (error) throw error
@@ -117,10 +121,10 @@ async function addCharge() {
 }
 
 async function deleteCharge(chargeId: string) {
-  if (!confirm(t.value('extraCharge.deleteConfirm'))) return
+  if (!(await confirmAction(t.value('extraCharge.deleteConfirm'), { danger: true }))) return
 
   try {
-    const { error } = await supabase.from('session_extra_charges').delete().eq('id', chargeId)
+    const { error } = await supabase.rpc('delete_session_extra_charge', { p_id: chargeId })
 
     if (error) throw error
 
@@ -275,6 +279,16 @@ defineExpose({ fetchCharges })
       <Spinner size="32" />
     </div>
 
+    <!-- ── Load error: say so and offer a retry, never pose as "no charges" ── -->
+    <div v-else-if="loadError" class="px-4 py-6" data-testid="charges-error">
+      <Alert tone="Danger" size="Default" variant="Box">
+        {{ t('extraCharge.loadError') }}
+      </Alert>
+      <Button class="mt-3" size="Default" variant="Outline Brand" @click="fetchCharges">
+        {{ t('common.retry') }}
+      </Button>
+    </div>
+
     <!-- ── Empty State ── -->
     <EmptyState
       v-else-if="charges.length === 0"
@@ -342,7 +356,7 @@ defineExpose({ fetchCharges })
             :data-ds-sign="charge.amount >= 0 ? 'Charge' : 'Refund'"
             class="border-b border-line-divider last:border-b-0"
           >
-            <td class="whitespace-nowrap px-6 py-4 text-base font-bold text-fg-primary">
+            <td class="min-w-[10rem] break-words px-6 py-4 text-base font-bold text-fg-primary">
               {{ charge.display_name }}
             </td>
             <td
@@ -351,7 +365,7 @@ defineExpose({ fetchCharges })
             >
               {{ charge.amount >= 0 ? '+' : '' }}{{ formatCurrency(charge.amount) }}
             </td>
-            <td class="whitespace-nowrap px-6 py-4 text-base text-fg-muted">
+            <td class="min-w-[10rem] break-words px-6 py-4 text-base text-fg-muted">
               {{ charge.note || '—' }}
             </td>
             <td v-if="isAdmin && !isReadOnly" class="whitespace-nowrap px-3 py-4 text-center">

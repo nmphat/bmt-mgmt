@@ -4,7 +4,7 @@ import { useRoute } from 'vue-router'
 import { Share2, Copy, Check, Loader2, ArrowLeft } from 'lucide-vue-next'
 import { formatCurrency } from '@/utils/formatters'
 import { useLangStore } from '@/stores/lang'
-import { useBankConfig } from '@/composables/useBankConfig'
+import { useBankConfigStore } from '@/stores/bankConfig'
 import { ref } from 'vue'
 import { useToast } from 'vue-toastification'
 import Button from '@/components/ui/Button.vue'
@@ -14,16 +14,40 @@ const langStore = useLangStore()
 const t = computed(() => langStore.t)
 const toast = useToast()
 
-const code = computed(() => (route.query.code as string) || '')
-const amount = computed(() => Number(route.query.amount) || 0)
+// Query params come from a shared link: never put unchecked text into a QR URL, a title or a share message.
+const rawCode = computed(
+  () => (Array.isArray(route.query.code) ? route.query.code[0] : route.query.code) ?? '',
+)
+const rawAmount = computed(
+  () => (Array.isArray(route.query.amount) ? route.query.amount[0] : route.query.amount) ?? '',
+)
+const code = computed(() =>
+  /^[A-Za-z0-9]{4,24}$/.test(String(rawCode.value)) ? String(rawCode.value) : '',
+)
+const amount = computed(() => {
+  const n = Number(rawAmount.value)
+  return Number.isInteger(n) && n > 0 && n <= 1_000_000_000 ? n : 0
+})
+const isValid = computed(() => code.value !== '' && amount.value > 0)
 
-// Bank config — reads from DB, falls back to hardcoded TPBank
-const { activeBank } = useBankConfig()
+// Bank account comes from the DB only; nothing is prefilled, so "not configured" is a real state.
+const bankStore = useBankConfigStore()
+const bankError = ref(false)
+onMounted(async () => {
+  try {
+    await bankStore.fetchConfigs()
+  } catch {
+    bankError.value = true
+  }
+})
 
 const qrUrl = computed(() => {
+  const bank = bankStore.activeBank
+  if (!bank) return ''
   const addInfo = encodeURIComponent(`${code.value}`)
-  return `https://img.vietqr.io/image/${activeBank.value.bank_id}-${activeBank.value.account_number}-${activeBank.value.template ?? 'compact2'}.png?amount=${amount.value}&addInfo=${addInfo}`
+  return `https://img.vietqr.io/image/${bank.bank_id}-${bank.account_number}-${bank.template}.png?amount=${amount.value}&addInfo=${addInfo}`
 })
+const noBank = computed(() => bankStore.loaded && !bankStore.activeBank)
 
 const copied = ref(false)
 const copyCode = async () => {
@@ -76,6 +100,7 @@ const sharePayment = async () => {
 }
 
 onMounted(() => {
+  if (!isValid.value) return
   // Set meta title for sharing
   const title = t.value('payment.shareTitle', { code: code.value })
   document.title = title
@@ -112,6 +137,16 @@ onMounted(() => {
 <template>
   <div class="flex min-h-screen flex-col items-center bg-surface-card p-4">
     <div
+      v-if="!isValid"
+      data-testid="payment-invalid"
+      class="mt-10 w-full max-w-md rounded-3xl border border-line-divider p-8 text-center"
+      role="alert"
+    >
+      <h1 class="text-xl font-extrabold text-fg-primary">{{ t('payment.invalidLinkTitle') }}</h1>
+      <p class="mt-2 text-sm text-fg-muted">{{ t('payment.invalidLinkBody') }}</p>
+    </div>
+    <div
+      v-else
       data-ds="Payment Page Card"
       data-ds-style="Default"
       class="mt-4 w-full max-w-md overflow-hidden rounded-3xl bg-surface-card sm:mt-10"
@@ -121,12 +156,23 @@ onMounted(() => {
         <h1 class="text-2xl font-extrabold uppercase tracking-tight text-fg-primary">
           {{ t('payment.qrTitle') }}
         </h1>
-        <p class="text-xs font-bold uppercase tracking-widest text-fg-muted">Sân cầu lông</p>
+        <p class="text-xs font-bold uppercase tracking-widest text-fg-muted">
+          {{ t('payment.venue') }}
+        </p>
       </div>
 
       <!-- QR Section -->
       <div class="flex flex-col items-center gap-2 bg-surface-subtle p-8">
+        <p
+          v-if="noBank || bankError"
+          data-testid="pay-no-bank"
+          role="alert"
+          class="max-w-xs text-center text-sm font-semibold text-fg-danger"
+        >
+          {{ bankError ? t('payment.bankConfigLoadError') : t('payment.noBankConfigured') }}
+        </p>
         <img
+          v-else-if="qrUrl"
           data-ds="QR Image"
           data-ds-style="Raised"
           :src="qrUrl"

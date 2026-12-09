@@ -126,3 +126,7 @@ supabase.auth.signOut()
 1. **Member chưa được link** (`user_id` null): User có thể login nhưng `fetchProfile` trả về empty → `isAdmin = false`, không có profile. Cần xử lý gracefully ở UI.
 2. **Page refresh**: `loading = true` khi init → route guard `await initialize()` để tránh flash redirect.
 3. **Token expiry**: Supabase tự refresh token, `onAuthStateChange` handle automatically.
+
+## Truy cập dữ liệu qua RPC
+
+Khách (anon) và member đọc dữ liệu qua các RPC `SECURITY DEFINER` (danh sách ở `01-database-schema.md`, mục "RPC layer"), không đọc bảng trực tiếp. Quyền admin được kiểm tra trong DB bằng `is_admin_caller()` / `members.role = 'admin'` ở mọi RPC ghi; người cuối cùng có role admin không thể bị hạ quyền hoặc xoá (`update_member` / `delete_member`).

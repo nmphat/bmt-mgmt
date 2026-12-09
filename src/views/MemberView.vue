@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { confirmAction } from '@/composables/useConfirm'
+import { ref, onMounted, watch } from 'vue'
 import { supabase } from '@/lib/supabase'
 import type { Member } from '@/types'
 import { useAuthStore } from '@/stores/auth'
@@ -11,9 +12,12 @@ import Button from '@/components/ui/Button.vue'
 import Checkbox from '@/components/ui/Checkbox.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import FormField from '@/components/ui/FormField.vue'
+import FilterChip from '@/components/ui/FilterChip.vue'
 import IconButton from '@/components/ui/IconButton.vue'
+import LoadMore from '@/components/ui/LoadMore.vue'
 import Input from '@/components/ui/Input.vue'
 import MemberActiveBadge from '@/components/ui/MemberActiveBadge.vue'
+import PageContainer from '@/components/ui/PageContainer.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import RoleBadge from '@/components/ui/RoleBadge.vue'
 import Select from '@/components/ui/Select.vue'
@@ -30,6 +34,33 @@ const actionLoading = ref(false)
 const editingMemberId = ref<string | null>(null)
 const editForm = ref<Partial<Member>>({})
 
+// Search / filter / sort run in the browser: the whole member list is a few dozen rows and is already loaded.
+const MEMBER_PAGE = 30
+const search = ref('')
+const roleFilter = ref<'all' | 'admin' | 'member'>('all')
+const sortDir = ref<'asc' | 'desc'>('asc')
+const shown = ref(MEMBER_PAGE)
+const fold = (v: string) =>
+  v
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .toLowerCase()
+const matchingMembers = computed(() => {
+  const q = fold(search.value.trim())
+  const locale = langStore.currentLang === 'vi' ? 'vi' : 'en'
+  const list = members.value.filter(
+    (m) =>
+      (roleFilter.value === 'all' || m.role === roleFilter.value) &&
+      (!q || fold(m.display_name).includes(q)),
+  )
+  const sorted = [...list].sort((a, b) => a.display_name.localeCompare(b.display_name, locale))
+  return sortDir.value === 'asc' ? sorted : sorted.reverse()
+})
+const visibleMembers = computed(() => matchingMembers.value.slice(0, shown.value))
+const hiddenCount = computed(() => matchingMembers.value.length - visibleMembers.value.length)
+watch([search, roleFilter, sortDir], () => (shown.value = MEMBER_PAGE))
+
 const showAddForm = ref(false)
 const createAnother = ref(false)
 const newMember = ref({
@@ -41,13 +72,10 @@ const newMember = ref({
 async function fetchMembers() {
   try {
     loading.value = true
-    const { data, error } = await supabase
-      .from('members')
-      .select('*')
-      .order('display_name', { ascending: true })
+    const { data, error } = await supabase.rpc('list_members')
 
     if (error) throw error
-    const sortedMembers = (data || []) as Member[]
+    const sortedMembers = [...((data || []) as Member[])]
     const locale = langStore.currentLang
     sortedMembers.sort((a, b) => a.display_name.localeCompare(b.display_name, locale))
     members.value = sortedMembers
@@ -80,15 +108,16 @@ async function addMember() {
 
   try {
     actionLoading.value = true
-    const { data, error } = await supabase
-      .from('members')
-      .insert([{ ...newMember.value, display_name: trimmedName }])
-      .select()
+    const { data, error } = await supabase.rpc('add_member', {
+      p_display_name: trimmedName,
+      p_role: newMember.value.role,
+      p_is_active: newMember.value.is_active,
+    })
 
     if (error) throw error
 
-    if (data) {
-      members.value.push(data[0])
+    if (data && (data as Member[]).length > 0) {
+      members.value.push((data as Member[])[0]!)
       const locale = langStore.currentLang
       members.value.sort((a, b) => a.display_name.localeCompare(b.display_name, locale))
     }
@@ -114,13 +143,13 @@ async function addMember() {
 
 async function deleteMember(id: string, name: string) {
   if (!authStore.isAdmin) return
-  if (!confirm(t.value('member.deleteConfirm', { name }))) {
+  if (!(await confirmAction(t.value('member.deleteConfirm', { name }), { danger: true }))) {
     return
   }
 
   try {
     actionLoading.value = true
-    const { error } = await supabase.from('members').delete().eq('id', id)
+    const { error } = await supabase.rpc('delete_member', { p_id: id })
 
     if (error) throw error
 
@@ -156,7 +185,9 @@ async function saveEdit(id: string) {
     toast.error(t.value('member.duplicateName'))
     return
   }
+  if (actionLoading.value) return
   try {
+    actionLoading.value = true
     const updates = {
       display_name: trimmedName,
       role: editForm.value.role,
@@ -164,7 +195,12 @@ async function saveEdit(id: string) {
       updated_at: new Date().toISOString(),
     }
 
-    const { error } = await supabase.from('members').update(updates).eq('id', id)
+    const { error } = await supabase.rpc('update_member', {
+      p_id: id,
+      p_display_name: trimmedName,
+      p_role: editForm.value.role ?? 'member',
+      p_is_active: editForm.value.is_active ?? true,
+    })
 
     if (error) throw error
 
@@ -179,6 +215,8 @@ async function saveEdit(id: string) {
   } catch (error) {
     console.error('Error updating member:', error)
     toast.error(t.value('toast.error', { message: (error as any).message }))
+  } finally {
+    actionLoading.value = false
   }
 }
 
@@ -186,7 +224,7 @@ onMounted(fetchMembers)
 </script>
 
 <template>
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+  <PageContainer width="Wide">
     <PageHeader layout="Title Action" :title="t('member.title')" class="mb-6">
       <template #actions>
         <Button
@@ -271,13 +309,49 @@ onMounted(fetchMembers)
     </div>
 
     <div v-else class="space-y-4">
+      <div v-if="members.length > 0" class="flex flex-col gap-3">
+        <div class="flex gap-2">
+          <Input
+            v-model="search"
+            type="search"
+            size="Default"
+            class="min-w-0 flex-1"
+            data-testid="member-search"
+            :placeholder="t('member.searchPlaceholder')"
+            :aria-label="t('member.searchPlaceholder')"
+          />
+          <Select v-model="sortDir" size="Default" class="w-36 shrink-0" data-testid="member-sort">
+            <option value="asc">{{ t('member.sortAsc') }}</option>
+            <option value="desc">{{ t('member.sortDesc') }}</option>
+          </Select>
+        </div>
+        <div
+          role="group"
+          :aria-label="t('member.role')"
+          class="-mx-1 flex gap-2 overflow-x-auto px-1 py-1"
+        >
+          <FilterChip :selected="roleFilter === 'all'" @click="roleFilter = 'all'">{{
+            t('dashboard.filterAll')
+          }}</FilterChip>
+          <FilterChip :selected="roleFilter === 'admin'" @click="roleFilter = 'admin'">{{
+            t('common.admin')
+          }}</FilterChip>
+          <FilterChip :selected="roleFilter === 'member'" @click="roleFilter = 'member'">{{
+            t('common.member')
+          }}</FilterChip>
+        </div>
+      </div>
+
       <EmptyState v-if="members.length === 0" variant="Card" align="Center">
         {{ t('member.emptyState') }}
+      </EmptyState>
+      <EmptyState v-else-if="matchingMembers.length === 0" variant="Card" align="Center">
+        {{ t('dashboard.noMatches') }}
       </EmptyState>
 
       <div v-else class="space-y-3 md:hidden">
         <article
-          v-for="member in members"
+          v-for="member in visibleMembers"
           :key="member.id"
           class="flex flex-col gap-3 rounded-xl border border-line-divider bg-surface-card p-4 shadow-sm"
         >
@@ -378,7 +452,7 @@ onMounted(fetchMembers)
       </div>
 
       <div
-        v-if="members.length > 0"
+        v-if="matchingMembers.length > 0"
         class="hidden overflow-x-auto md:block rounded-lg border border-line-divider bg-surface-card shadow-sm"
       >
         <table class="min-w-full">
@@ -392,13 +466,13 @@ onMounted(fetchMembers)
           </thead>
           <tbody>
             <tr
-              v-for="member in members"
+              v-for="member in visibleMembers"
               :key="member.id"
               class="border-b border-line-divider last:border-b-0"
               :class="editingMemberId === member.id && 'bg-surface-subtle'"
             >
               <!-- Name -->
-              <td class="px-6 py-4 whitespace-nowrap text-base text-fg-primary">
+              <td class="min-w-[12rem] break-words px-6 py-4 text-base text-fg-primary">
                 <Input
                   v-if="editingMemberId === member.id"
                   v-model="editForm.display_name"
@@ -493,6 +567,14 @@ onMounted(fetchMembers)
           </tbody>
         </table>
       </div>
+
+      <LoadMore
+        :remaining="hiddenCount"
+        :label="t('dashboard.loadMore')"
+        :loading-label="t('common.loading')"
+        :error-label="t('dashboard.loadMoreError')"
+        @load="shown += MEMBER_PAGE"
+      />
     </div>
-  </div>
+  </PageContainer>
 </template>

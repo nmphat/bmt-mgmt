@@ -1,0 +1,5 @@
+-- 2026-12-09e: add_manual_payment rejects an amount above (final_amount - paid_amount).
+-- Applied via MCP (add_manual_payment_reject_overpay). Only adds a RAISE; ACL unchanged (authenticated, service_role).
+-- Verified in a rolled-back transaction: remaining+1 rejected, exact remaining accepted.
+-- ROLLBACK: CREATE OR REPLACE the previous body (docs/sql-export/06_functions.sql at the prior commit).
+-- Full body: docs/sql-export/06_functions.sql.

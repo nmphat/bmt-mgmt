@@ -6,11 +6,18 @@ import { useAuthStore } from '@/stores/auth'
 import { useLangStore } from '@/stores/lang'
 import { useToast } from 'vue-toastification'
 import { ChevronLeft } from 'lucide-vue-next'
+import { vi, enUS } from 'date-fns/locale'
+import { courtTotal } from '@/utils/courtCost'
+import { formatCurrency } from '@/utils/formatters'
+import { formatTz, lastSundayYmd, zonedTimeToIso } from '@/utils/datetime'
 import CourtBookingEditor from '@/components/session/CourtBookingEditor.vue'
+import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
+import FilterChip from '@/components/ui/FilterChip.vue'
 import FieldMessage from '@/components/ui/FieldMessage.vue'
 import FormField from '@/components/ui/FormField.vue'
 import Input from '@/components/ui/Input.vue'
+import PageContainer from '@/components/ui/PageContainer.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 import type { CourtBookingDraft } from '@/types'
 
@@ -22,14 +29,15 @@ const t = computed(() => langStore.t)
 
 const form = ref({
   title: '',
-  date: new Date().toISOString().split('T')[0],
-  startTime: '18:00',
-  endTime: '20:00',
+  // Default: the most recent Sunday (today if it is Sunday), 16:00-18:00 — the usual playing slot.
+  date: lastSundayYmd(),
+  startTime: '16:00',
+  endTime: '18:00',
   courtFee: 0,
 })
 
 // Seeds newly added court slots so an admin isn't typing the same price into
-// every one; does not touch p_price_per_hour, which stays hardcoded to 0.
+// every one, and untouched courts follow it (see the watch below); p_price_per_hour stays hardcoded to 0.
 const defaultCourtPrice = ref(0)
 
 const bookings = ref<CourtBookingDraft[]>([
@@ -54,6 +62,16 @@ watch(
   },
 )
 
+// A court whose price still equals the previous default has not been edited by hand, so it follows the new
+// default. Courts the admin priced themselves keep their price.
+watch(defaultCourtPrice, (next, prev) => {
+  const newPrice = Math.max(0, Number(next) || 0)
+  const oldPrice = Math.max(0, Number(prev) || 0)
+  bookings.value = bookings.value.map((b) =>
+    b.price_per_hour === oldPrice ? { ...b, price_per_hour: newPrice } : b,
+  )
+})
+
 const bookingsValid = ref(true)
 const loading = ref(false)
 
@@ -68,15 +86,40 @@ const intervalPreview = computed(() => {
   return minutes > 0 ? Math.ceil(minutes / 30) : 0
 })
 
-const startDateTime = computed(() => {
-  return `${form.value.date}T${form.value.startTime}:00+07:00`
-})
-
-const endDateTime = computed(() => {
-  return `${form.value.date}T${form.value.endTime}:00+07:00`
-})
+const startDateTime = computed(() => zonedTimeToIso(form.value.date, form.value.startTime))
+const endDateTime = computed(() => zonedTimeToIso(form.value.date, form.value.endTime))
 
 const sessionTimeInvalid = computed(() => startDateTime.value >= endDateTime.value)
+
+// Usual playing slots (even hours); one tap fills both times. Court slots that still match the old window follow (see the watch above).
+const TIME_PRESETS = [
+  { start: '16:00', end: '18:00' },
+  { start: '18:00', end: '20:00' },
+  { start: '20:00', end: '22:00' },
+]
+function applyPreset(p: { start: string; end: string }) {
+  form.value.startTime = p.start
+  form.value.endTime = p.end
+}
+const isPresetSelected = (p: { start: string; end: string }) =>
+  form.value.startTime === p.start && form.value.endTime === p.end
+
+// Live summary: what will be created, and why the button is disabled when it is.
+const summaryDate = computed(() =>
+  form.value.date
+    ? formatTz(zonedTimeToIso(form.value.date, '12:00'), 'EEEE, dd/MM/yyyy', {
+        locale: langStore.currentLang === 'vi' ? vi : enUS,
+      })
+    : '',
+)
+const summaryCourtTotal = computed(() => courtTotal(bookings.value))
+const courtCount = computed(() => new Set(bookings.value.map((b) => b.court_name)).size)
+const blockers = computed(() => {
+  const list: string[] = []
+  if (sessionTimeInvalid.value) list.push(t.value('createSession.endTimeError'))
+  if (!bookingsValid.value) list.push(t.value('createSession.courtEndTimeError'))
+  return list
+})
 
 async function createSession() {
   if (!authStore.user) return
@@ -93,12 +136,12 @@ async function createSession() {
 
   try {
     loading.value = true
-    const startTime = new Date(startDateTime.value).toISOString()
-    const endTime = new Date(endDateTime.value).toISOString()
+    const startTime = startDateTime.value
+    const endTime = endDateTime.value
     const pBookings = bookings.value.map((b) => ({
       court_name: b.court_name,
-      start_time: new Date(`${form.value.date}T${b.start_time}:00+07:00`).toISOString(),
-      end_time: new Date(`${form.value.date}T${b.end_time}:00+07:00`).toISOString(),
+      start_time: zonedTimeToIso(form.value.date, b.start_time),
+      end_time: zonedTimeToIso(form.value.date, b.end_time),
       price_per_hour: b.price_per_hour,
     }))
 
@@ -131,7 +174,7 @@ async function createSession() {
 </script>
 
 <template>
-  <div class="max-w-2xl mx-auto px-4 py-6 sm:px-6 lg:px-8">
+  <PageContainer width="Narrow">
     <div class="mb-6">
       <Button
         as="RouterLink"
@@ -162,6 +205,22 @@ async function createSession() {
         <FormField control-id="date" :label="t('createSession.date')" v-slot="{ controlProps }">
           <Input v-model="form.date" v-bind="controlProps" size="Default" type="date" required />
         </FormField>
+
+        <div
+          class="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
+          role="group"
+          :aria-label="t('createSession.quickTimes')"
+        >
+          <FilterChip
+            v-for="p in TIME_PRESETS"
+            :key="p.start"
+            :selected="isPresetSelected(p)"
+            :data-testid="`preset-${p.start}`"
+            @click="applyPreset(p)"
+          >
+            {{ p.start }}–{{ p.end }}
+          </FilterChip>
+        </div>
 
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <FormField
@@ -238,7 +297,38 @@ async function createSession() {
           @update:valid="bookingsValid = $event"
         />
 
-        <div class="pt-4">
+        <!-- Summary + submit stay above the bottom nav on mobile, within thumb reach -->
+        <div
+          data-testid="create-summary"
+          class="sticky bottom-[calc(var(--bottom-nav-h)+env(safe-area-inset-bottom))] z-30 -mx-4 space-y-3 rounded-t-xl border-t border-line-divider bg-surface-card/95 px-4 pt-3 pb-3 shadow-[0_-8px_20px_rgba(15,23,42,0.08)] backdrop-blur sm:-mx-6 sm:px-6 md:bottom-0"
+        >
+          <dl class="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+            <dt class="text-fg-muted">{{ t('createSession.summaryWhen') }}</dt>
+            <dd
+              class="text-right font-bold tabular-nums text-fg-primary"
+              data-testid="summary-when"
+            >
+              {{ summaryDate }} · {{ form.startTime }}–{{ form.endTime }}
+            </dd>
+            <dt class="text-fg-muted">{{ t('createSession.summarySlots') }}</dt>
+            <dd class="text-right tabular-nums text-fg-primary" data-testid="summary-slots">
+              {{
+                t('createSession.summarySlotsValue', { slots: intervalPreview, courts: courtCount })
+              }}
+            </dd>
+            <dt class="text-fg-muted">{{ t('createSession.summaryCourtTotal') }}</dt>
+            <dd
+              class="text-right font-bold tabular-nums text-fg-primary"
+              data-testid="summary-total"
+            >
+              {{ formatCurrency(summaryCourtTotal + (Number(form.courtFee) || 0)) }}
+            </dd>
+          </dl>
+          <Alert v-if="blockers.length" tone="Danger" size="Small" data-testid="summary-blockers">
+            <ul class="list-inside list-disc">
+              <li v-for="b in blockers" :key="b">{{ b }}</li>
+            </ul>
+          </Alert>
           <Button
             type="submit"
             size="Large"
@@ -251,5 +341,5 @@ async function createSession() {
         </div>
       </form>
     </div>
-  </div>
+  </PageContainer>
 </template>
