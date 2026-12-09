@@ -158,7 +158,11 @@ describe('CashPaymentModal (I/O matrix)', () => {
     expect(footerButtons(w)[0].attributes('disabled')).toBeDefined()
   })
 
-  it('confirm: Result State Plain, Back with ArrowLeft, per-row re-fetch and rpc, emits success and close', async () => {
+  it('confirm: Result State Plain, Back with ArrowLeft, one atomic rpc, emits success and close', async () => {
+    h.rpc.mockResolvedValue({
+      data: { allocated: 80000, snapshots_paid: 2, unallocated: 0 },
+      error: null,
+    })
     const w = await open()
     expect(footerButtons(w)[0].attributes('data-ds-style')).toBe('Success')
     await footerButtons(w)[0].trigger('click')
@@ -173,33 +177,29 @@ describe('CashPaymentModal (I/O matrix)', () => {
     h.chains = []
     await confirm.trigger('click')
     await flushPromises()
-    expect(h.chains).toEqual(
-      ['a', 'b'].map((id) => ({
-        table: 'session_costs_snapshot',
-        calls: [
-          { m: 'select', args: ['paid_amount, final_amount'] },
-          { m: 'eq', args: ['id', id] },
-          { m: 'single', args: [] },
-        ],
-      })),
-    )
+    expect(h.chains).toEqual([])
     expect(h.rpc.mock.calls).toEqual([
-      ['add_manual_payment', { p_snapshot_id: 'a', p_amount: 50000, p_note: t('payment.cash') }],
-      ['add_manual_payment', { p_snapshot_id: 'b', p_amount: 30000, p_note: t('payment.cash') }],
+      [
+        'add_cash_payment_for_member',
+        { p_member_id: 'm1', p_amount: 80000, p_note: t('payment.cash') },
+      ],
     ])
+    expect(h.toast.success).toHaveBeenCalledWith(t('payment.cashPaymentSuccess', { count: 2 }))
     expect(w.emitted('success')).toHaveLength(1)
     expect(w.emitted('close')).toHaveLength(1)
   })
 
-  it('rpc error: partial warning toast', async () => {
-    h.rpc.mockResolvedValueOnce({ error: { message: 'x' } })
+  it('rpc error: error toast, nothing emitted (all-or-nothing)', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    h.rpc.mockResolvedValue({ data: null, error: { message: 'x' } })
     const w = await open()
     await footerButtons(w)[0].trigger('click')
     await footerButtons(w)[1].trigger('click')
     await flushPromises()
-    expect(h.toast.warning).toHaveBeenCalledWith(
-      t('payment.cashPaymentPartial', { success: 1, total: 2, error: 1 }),
-    )
+    expect(h.toast.error).toHaveBeenCalledWith(t('toast.error', { message: 'x' }))
+    expect(w.emitted('success')).toBeUndefined()
+    expect(w.emitted('close')).toBeUndefined()
+    log.mockRestore()
   })
 
   it('close: header X emits close; while submitting the header close is Disabled and nothing emits', async () => {
@@ -219,7 +219,7 @@ describe('CashPaymentModal (I/O matrix)', () => {
     expect(w.get('[data-ds="Modal Header"]').attributes('data-ds-close')).toBe('Disabled')
     await w.get('[data-ds="Modal Scrim"]').trigger('click')
     expect(w.emitted('close')).toHaveLength(1)
-    release({ error: null })
+    release({ data: { allocated: 0, snapshots_paid: 0, unallocated: 0 }, error: null })
     await flushPromises()
   })
 })

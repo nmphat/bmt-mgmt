@@ -107,65 +107,25 @@ function proceedToConfirm() {
 
 async function handleConfirm() {
   isSubmitting.value = true
-  let remainingInput = amount.value
-  const paidSnapshotIds: string[] = []
-  let failedCount = 0
-
   try {
-    for (const snapshot of snapshots.value) {
-      if (remainingInput <= 0) break
+    // One atomic RPC: allocates oldest debt first under row locks; all-or-nothing.
+    const { data, error } = await supabase.rpc('add_cash_payment_for_member', {
+      p_member_id: props.memberId,
+      p_amount: amount.value,
+      p_note: t.value('payment.cash'),
+    })
+    if (error) throw error
 
-      // Re-fetch remaining_amount to guard against stale data
-      const { data: freshSnapshot, error: fetchError } = await supabase
-        .from('session_costs_snapshot')
-        .select('paid_amount, final_amount')
-        .eq('id', snapshot.snapshot_id)
-        .single()
-
-      if (fetchError || !freshSnapshot) {
-        failedCount++
-        continue
-      }
-
-      const freshRemaining = (freshSnapshot.final_amount || 0) - (freshSnapshot.paid_amount || 0)
-      if (freshRemaining <= 0) continue // Already paid by another admin
-
-      const payment = Math.min(freshRemaining, remainingInput)
-      if (payment <= 0) continue
-
-      const { error: rpcError } = await supabase.rpc('add_manual_payment', {
-        p_snapshot_id: snapshot.snapshot_id,
-        p_amount: payment,
-        p_note: t.value('payment.cash'),
-      })
-
-      if (rpcError) {
-        failedCount++
-        continue
-      }
-
-      remainingInput -= payment
-      paidSnapshotIds.push(snapshot.snapshot_id)
-    }
-
-    if (failedCount === 0) {
-      toast.success(t.value('payment.cashPaymentSuccess', { count: paidSnapshotIds.length }))
-    } else {
-      toast.warning(
-        t.value('payment.cashPaymentPartial', {
-          success: paidSnapshotIds.length,
-          total: snapshots.value.length,
-          error: failedCount,
-        }),
-      )
-    }
-
-    if (paidSnapshotIds.length > 0) {
+    const result = data as { allocated: number; snapshots_paid: number; unallocated: number }
+    if (result.snapshots_paid > 0) {
+      toast.success(t.value('payment.cashPaymentSuccess', { count: result.snapshots_paid }))
       emit('success')
+    } else {
+      toast.info(t.value('debt.noDebt'))
     }
     emit('close')
   } catch (error: any) {
-    console.error('Error in cash payment loop:', error)
+    console.error('Error in cash payment:', error)
     toast.error(t.value('toast.error', { message: error.message }))
   } finally {
     isSubmitting.value = false
