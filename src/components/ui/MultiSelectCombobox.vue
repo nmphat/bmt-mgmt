@@ -122,7 +122,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
         <button
           type="button"
           :aria-label="removeLabel(option.label)"
-          class="inline-flex size-9 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-focus"
+          class="inline-flex size-11 -my-1 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-focus"
           @click="toggle(option.value)"
         >
           <X aria-hidden="true" class="size-4" />
@@ -135,7 +135,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
       role="dialog"
       :aria-label="label"
       data-testid="combo-panel"
-      class="absolute left-0 right-0 top-12 z-30 flex max-h-[70vh] flex-col overflow-hidden rounded-xl border border-line-divider bg-surface-card shadow-lg sm:right-auto sm:w-80"
+      class="absolute left-0 right-0 top-12 z-30 flex max-h-[40dvh] flex-col sm:max-h-[60vh] overflow-hidden rounded-xl border border-line-divider bg-surface-card shadow-lg sm:right-auto sm:w-80"
       @keydown.esc.stop="closePanel()"
     >
       <div class="relative border-b border-line-divider p-2">
