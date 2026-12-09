@@ -39,6 +39,7 @@ function deeplink(appId: string) {
     `am=${amount.value}`,
     `tn=${code.value.replace(/ /g, '+')}`,
     `bn=${encodeURIComponent(activeBank.value.account_name)}`,
+    `url=${location.origin}/pay-lab`, // required by dl.vietqr.io: without it autofill is skipped
   ]
   return `https://dl.vietqr.io/pay?${p.join('&')}`
 }
