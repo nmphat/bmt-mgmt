@@ -82,6 +82,17 @@ describe('ManualPaymentModal (I/O matrix)', () => {
     expect(w.find('input#amount').exists()).toBe(true)
   })
 
+  it('overpay: amount above the remaining debt is rejected with the max, stays on entry, no rpc', async () => {
+    const w = await open()
+    await w.get('input#amount').setValue('54001')
+    await footerButtons(w)[0].trigger('click')
+    expect(norm(h.toast.error.mock.calls.at(-1)![0] as string)).toBe(
+      norm(t('payment.amountExceedsDebt', { max: money(54000) })),
+    )
+    expect(w.find('input#amount').exists()).toBe(true)
+    expect(h.rpc).not.toHaveBeenCalled()
+  })
+
   it('review via Enter: Alert Warning and four Key Value Rows; confirm calls the rpc', async () => {
     const w = await open()
     await w.get('input#amount').trigger('keyup.enter')

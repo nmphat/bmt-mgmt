@@ -35,6 +35,11 @@ BEGIN
         RAISE EXCEPTION 'Snapshot not found: %', p_snapshot_id;
     END IF;
 
+    -- Overpay guard: a cash payment can never exceed what is still owed.
+    IF p_amount > v_final_amount - COALESCE(v_current_paid, 0) THEN
+        RAISE EXCEPTION 'Số tiền vượt quá số còn nợ (%)', v_final_amount - COALESCE(v_current_paid, 0);
+    END IF;
+
     -- 2. Insert vào bảng Payments
     INSERT INTO session_payments (
         snapshot_id,

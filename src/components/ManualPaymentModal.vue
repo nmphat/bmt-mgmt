@@ -98,6 +98,10 @@ function proceedToReview() {
     toast.error(t.value('payment.amountPositiveError'))
     return
   }
+  if (amount.value > remainingDebt.value) {
+    toast.error(t.value('payment.amountExceedsDebt', { max: formatCurrency(remainingDebt.value) }))
+    return
+  }
   currentStep.value = 'review'
 }
 
@@ -105,6 +109,11 @@ async function handleConfirm() {
   if (!props.snapshot || currentStep.value !== 'review') return
   if (amount.value <= 0) {
     toast.error(t.value('payment.amountPositiveError'))
+    currentStep.value = 'entry'
+    return
+  }
+  if (amount.value > remainingDebt.value) {
+    toast.error(t.value('payment.amountExceedsDebt', { max: formatCurrency(remainingDebt.value) }))
     currentStep.value = 'entry'
     return
   }
