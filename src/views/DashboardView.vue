@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, onMounted, computed, watch } from 'vue'
+import { ref, onMounted, onBeforeUnmount, computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { supabase } from '@/lib/supabase'
 import type { SessionSummary } from '@/types'
 import { format } from 'date-fns'
@@ -10,6 +11,8 @@ import { useLangStore } from '@/stores/lang'
 import { useToast } from 'vue-toastification'
 import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
+import FilterChip from '@/components/ui/FilterChip.vue'
+import Input from '@/components/ui/Input.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import PageContainer from '@/components/ui/PageContainer.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
@@ -23,35 +26,84 @@ const toast = useToast()
 const t = computed(() => langStore.t)
 const dateLocale = computed(() => (langStore.currentLang === 'vi' ? vi : enUS))
 
+type StatusFilter = 'all' | SessionSummary['status']
+
+const route = useRoute()
+const router = useRouter()
+
 const sessions = ref<SessionSummary[]>([])
 const loading = ref(true)
 const errorMessage = ref('')
 
+// Non-admins only ever see finalized sessions; admins see every status.
+const allowedStatuses = computed<SessionSummary['status'][]>(() =>
+  authStore.isAdmin
+    ? ['open', 'waiting_for_payment', 'done', 'cancelled']
+    : ['waiting_for_payment', 'done'],
+)
+
+const queryString = (v: unknown) => (typeof v === 'string' ? v : '')
+const searchText = ref(queryString(route.query.q))
+const statusFilter = ref<StatusFilter>(
+  allowedStatuses.value.includes(route.query.status as SessionSummary['status'])
+    ? (route.query.status as StatusFilter)
+    : 'all',
+)
+
+const countByStatus = computed(() => {
+  const counts: Record<string, number> = {}
+  for (const s of sessions.value) counts[s.status] = (counts[s.status] ?? 0) + 1
+  return counts
+})
+const visibleSessions = computed(() =>
+  statusFilter.value === 'all'
+    ? sessions.value
+    : sessions.value.filter((s) => s.status === statusFilter.value),
+)
+
+let requestId = 0
 async function fetchSessions() {
+  const current = ++requestId
   try {
     loading.value = true
     errorMessage.value = ''
-    let query = supabase
-      .from('view_session_summary')
-      .select('*')
-      .order('session_date', { ascending: false })
-
-    if (!authStore.isAdmin) {
-      query = query.in('status', ['waiting_for_payment', 'done'])
-    }
-
-    const { data, error } = await query
-
+    const { data, error } = await supabase.rpc('search_sessions_list', {
+      p_query: searchText.value.trim() || null,
+      p_status: allowedStatuses.value,
+      p_limit: 100,
+    })
+    if (current !== requestId) return
     if (error) throw error
-    sessions.value = data || []
+    sessions.value = (data as SessionSummary[]) || []
   } catch (error) {
+    if (current !== requestId) return
     console.error('Error fetching sessions:', error)
     errorMessage.value = t.value('dashboard.loadError')
     toast.error(t.value('dashboard.loadError'))
   } finally {
-    loading.value = false
+    if (current === requestId) loading.value = false
   }
 }
+
+function syncQuery() {
+  const query = { ...route.query }
+  if (statusFilter.value === 'all') delete query.status
+  else query.status = statusFilter.value
+  if (searchText.value.trim()) query.q = searchText.value.trim()
+  else delete query.q
+  router.replace({ query })
+}
+
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch(searchText, () => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    syncQuery()
+    fetchSessions()
+  }, 300)
+})
+watch(statusFilter, syncQuery)
+onBeforeUnmount(() => clearTimeout(searchTimer))
 
 const STATUS_DS = {
   open: 'Open',
@@ -64,7 +116,12 @@ const dsStatus = (s: string) => STATUS_DS[s as keyof typeof STATUS_DS] ?? 'Cance
 onMounted(fetchSessions)
 watch(
   () => authStore.isAdmin,
-  () => fetchSessions(),
+  () => {
+    if (!allowedStatuses.value.includes(statusFilter.value as SessionSummary['status'])) {
+      statusFilter.value = 'all'
+    }
+    fetchSessions()
+  },
 )
 </script>
 
@@ -93,17 +150,53 @@ watch(
       {{ errorMessage }}
     </Alert>
 
+    <div class="mb-4 flex flex-col gap-3">
+      <Input
+        v-model="searchText"
+        type="search"
+        size="Default"
+        :placeholder="t('dashboard.searchPlaceholder')"
+        :aria-label="t('dashboard.searchPlaceholder')"
+      />
+      <div
+        role="group"
+        :aria-label="t('dashboard.filterLabel')"
+        class="-mx-1 flex gap-2 overflow-x-auto px-1 py-1"
+      >
+        <FilterChip
+          :selected="statusFilter === 'all'"
+          :count="sessions.length"
+          @click="statusFilter = 'all'"
+        >
+          {{ t('dashboard.filterAll') }}
+        </FilterChip>
+        <FilterChip
+          v-for="status in allowedStatuses"
+          :key="status"
+          :selected="statusFilter === status"
+          :count="countByStatus[status] ?? 0"
+          @click="statusFilter = status"
+        >
+          {{ t(`common.${status}`) }}
+        </FilterChip>
+      </div>
+    </div>
+
     <div v-if="loading" class="flex justify-center py-12">
       <Spinner size="48" tone="Brand" />
     </div>
 
-    <EmptyState v-else-if="sessions.length === 0" variant="Card">
-      {{ t('dashboard.noSessions') }}
+    <EmptyState v-else-if="visibleSessions.length === 0" variant="Card">
+      {{
+        sessions.length === 0 && !searchText.trim()
+          ? t('dashboard.noSessions')
+          : t('dashboard.noMatches')
+      }}
     </EmptyState>
 
     <div v-else class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       <router-link
-        v-for="session in sessions"
+        v-for="session in visibleSessions"
         :key="session.id"
         :to="`/session/${session.id}`"
         :aria-label="t('dashboard.sessionCardAria', { title: session.title })"

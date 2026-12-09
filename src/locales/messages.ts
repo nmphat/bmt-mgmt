@@ -87,6 +87,10 @@ export const messages = {
         'Không tải được danh sách buổi. Hãy thử lại hoặc báo quản trị viên nếu lỗi tiếp tục.',
       viewDetails: 'Xem chi tiết',
       sessionCardAria: 'Xem chi tiết buổi {title}',
+      filterAll: 'Tất cả',
+      filterLabel: 'Lọc theo trạng thái',
+      searchPlaceholder: 'Tìm theo tên buổi',
+      noMatches: 'Không có buổi nào khớp bộ lọc',
       intervals: 'ca',
       registrations: 'đăng ký',
     },
@@ -134,7 +138,8 @@ export const messages = {
       live: 'Trực tiếp',
       defaultCourtPrice: 'Giá sân mặc định',
       courtFeeAddon: 'Tiền sân thêm',
-      courtFeeAddonHint: 'Khoản phí sân cố định của cả buổi, cộng thêm ngoài giá theo giờ của từng sân.',
+      courtFeeAddonHint:
+        'Khoản phí sân cố định của cả buổi, cộng thêm ngoài giá theo giờ của từng sân.',
       courtFeeAddonWarning: 'Cả hai khoản sẽ cộng lại: chi phí sân/giờ + tiền sân thêm.',
       intervalsResetWarning:
         'Đổi giờ buổi sẽ xóa toàn bộ dữ liệu điểm danh và tạo lại các khung giờ mới.',
@@ -260,8 +265,7 @@ export const messages = {
       copyCode: 'Copy Mã',
       copied: 'Đã chép!',
       copyFailed: 'Không thể sao chép. Hãy chép mã thủ công.',
-      bankConfigLoadError:
-        'Không tải được cấu hình ngân hàng. Mã QR tạm dùng cấu hình mặc định.',
+      bankConfigLoadError: 'Không tải được cấu hình ngân hàng. Mã QR tạm dùng cấu hình mặc định.',
       keepCodeNote: '* Giữ đúng mã này để tự động xác nhận.',
       autoUpdateNote: 'Tự động cập nhật khi nhận tiền.',
       confirmAndClose: 'Xác nhận & Đóng',
@@ -480,6 +484,10 @@ export const messages = {
       loadError: 'Could not load sessions. Try again or contact an admin if it continues.',
       viewDetails: 'View details',
       sessionCardAria: 'View session details for {title}',
+      filterAll: 'All',
+      filterLabel: 'Filter by status',
+      searchPlaceholder: 'Search by session title',
+      noMatches: 'No sessions match the filter',
       intervals: 'intervals',
       registrations: 'registrations',
     },
@@ -528,9 +536,9 @@ export const messages = {
       live: 'Live',
       defaultCourtPrice: 'Default court price',
       courtFeeAddon: 'Court fee add-on',
-      courtFeeAddonHint: 'A flat court charge for the whole session, added on top of each court hourly price.',
-      courtFeeAddonWarning:
-        'Both sources are combined: hourly booking cost plus court fee add-on.',
+      courtFeeAddonHint:
+        'A flat court charge for the whole session, added on top of each court hourly price.',
+      courtFeeAddonWarning: 'Both sources are combined: hourly booking cost plus court fee add-on.',
       intervalsResetWarning:
         'Changing session times will delete existing attendance data and recreate intervals.',
       extraFee: 'Extra',
