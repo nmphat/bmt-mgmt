@@ -7,6 +7,11 @@ import SettingsView from '@/views/SettingsView.vue'
 import { useLangStore } from '@/stores/lang'
 import type { BankConfig, ShuttleType } from '@/types'
 
+const confirmMock = vi.hoisted(() => vi.fn())
+vi.mock('@/composables/useConfirm', () => ({
+  confirmAction: (...a: unknown[]) => confirmMock(...a),
+}))
+
 const h = vi.hoisted(() => ({
   store: null as any,
   shuttle: null as any,
@@ -248,7 +253,7 @@ describe('SettingsView (I/O matrix)', () => {
 
   it('delete: Icon Button Small Square Ghost; deleteConfig(config) after confirm', async () => {
     setup({ configs: [bank('1', true)] })
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const confirm = confirmMock.mockResolvedValue(true)
     const w = await mountSettings()
     const del = bankRows(w)[0]!.get('[data-ds="Icon Button"]')
     expect(del.attributes('data-ds-size')).toBe('Small')
@@ -258,13 +263,13 @@ describe('SettingsView (I/O matrix)', () => {
     expect(del.attributes('title')).toBe(t('settings.deleteBank'))
     await del.trigger('click')
     await flushPromises()
-    expect(confirm).toHaveBeenCalledWith(t('settings.deleteConfirm'))
+    expect(confirmMock.mock.calls.at(-1)![0]).toBe(t('settings.deleteConfirm'))
     expect(h.store.deleteConfig).toHaveBeenCalledWith(bank('1', true))
   })
 
   it('delete: confirm false does not call deleteConfig', async () => {
     setup({ configs: [bank('1', true)] })
-    vi.spyOn(window, 'confirm').mockReturnValue(false)
+    confirmMock.mockResolvedValue(false)
     const w = await mountSettings()
     await bankRows(w)[0]!.get('[data-ds="Icon Button"]').trigger('click')
     await flushPromises()

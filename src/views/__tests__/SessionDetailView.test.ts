@@ -8,6 +8,11 @@ import { useLangStore } from '@/stores/lang'
 import { supabase } from '@/lib/supabase'
 import source from '@/views/SessionDetailView.vue?raw'
 
+const confirmMock = vi.hoisted(() => vi.fn())
+vi.mock('@/composables/useConfirm', () => ({
+  confirmAction: (...a: unknown[]) => confirmMock(...a),
+}))
+
 const BASE_FIXTURES: Record<string, any> = {
   view_session_summary: {
     id: 'session-1',
@@ -323,12 +328,12 @@ describe('SessionDetailView overview', () => {
 
   it('finalizes through the rpc after confirm, and does nothing when confirm is refused', async () => {
     withSession({ status: 'open' })
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const confirm = confirmMock.mockResolvedValue(false)
     const w = await mountDetail('admin')
     await button(w, t('session.finalize')).trigger('click')
     await flushPromises()
     expect(supabase.rpc).not.toHaveBeenCalledWith('finalize_session', expect.anything())
-    confirm.mockReturnValue(true)
+    confirm.mockResolvedValue(true)
     await button(w, t('session.finalize')).trigger('click')
     await flushPromises()
     expect(supabase.rpc).toHaveBeenCalledWith('finalize_session', { p_session_id: 'session-1' })
@@ -336,12 +341,12 @@ describe('SessionDetailView overview', () => {
 
   it('cancels through sessions.update after confirm, and does nothing when confirm is refused', async () => {
     withSession({ status: 'open' })
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const confirm = confirmMock.mockResolvedValue(false)
     const w = await mountDetail('admin')
     await button(w, t('session.cancelSession')).trigger('click')
     await flushPromises()
     expect(h.calls.filter((c) => c.m === 'update')).toHaveLength(0)
-    confirm.mockReturnValue(true)
+    confirm.mockResolvedValue(true)
     await button(w, t('session.cancelSession')).trigger('click')
     await flushPromises()
     const update = h.calls.findIndex((c) => c.m === 'update')
@@ -635,7 +640,7 @@ describe('SessionDetailView registrations and presence', () => {
 
   it('removes a member through remove_member_from_session after confirm', async () => {
     openAttendance()
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    confirmMock.mockResolvedValue(true)
     const w = await mountDetail('admin')
     const remove = cards(w)[0]!
       .findAll('button')

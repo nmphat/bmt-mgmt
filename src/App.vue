@@ -2,6 +2,7 @@
 import { onMounted } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import AppHeader from '@/components/AppHeader.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import BottomNav from '@/components/BottomNav.vue'
 
 const authStore = useAuthStore()
@@ -27,6 +28,7 @@ onMounted(async () => {
     </main>
 
     <BottomNav />
+    <ConfirmDialog />
   </div>
 </template>
 

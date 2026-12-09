@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from '@/composables/useConfirm'
 import { ref, computed, onMounted, watch } from 'vue'
 import { supabase } from '@/lib/supabase'
 import { useLangStore } from '@/stores/lang'
@@ -117,7 +118,7 @@ async function addCharge() {
 }
 
 async function deleteCharge(chargeId: string) {
-  if (!confirm(t.value('extraCharge.deleteConfirm'))) return
+  if (!(await confirmAction(t.value('extraCharge.deleteConfirm'), { danger: true }))) return
 
   try {
     const { error } = await supabase.from('session_extra_charges').delete().eq('id', chargeId)

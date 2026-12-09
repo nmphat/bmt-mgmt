@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from '@/composables/useConfirm'
 import { ref, onMounted, onUnmounted, computed, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { supabase } from '@/lib/supabase'
@@ -468,7 +469,7 @@ async function fetchSnapshotData() {
 async function finalizeSession() {
   if (!isSessionEditable.value) return
   if (!session.value) return
-  if (!confirm(t.value('session.finalizeConfirm'))) return
+  if (!(await confirmAction(t.value('session.finalizeConfirm')))) return
 
   try {
     finalizeLoading.value = true
@@ -493,7 +494,7 @@ async function finalizeSession() {
 async function cancelSession() {
   if (!isSessionEditable.value) return
   if (!session.value) return
-  if (!confirm(t.value('session.cancelConfirm'))) return
+  if (!(await confirmAction(t.value('session.cancelConfirm'), { danger: true }))) return
 
   try {
     actionError.value = ''
@@ -667,7 +668,7 @@ async function registerMembers() {
 
 async function removeRegistration(regId: string, name: string, memberId?: string) {
   if (!isSessionEditable.value) return
-  if (!confirm(t.value('session.removeConfirm', { name }))) return
+  if (!(await confirmAction(t.value('session.removeConfirm', { name }), { danger: true }))) return
 
   try {
     actionError.value = ''

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from '@/composables/useConfirm'
 import { computed, onMounted, reactive, ref } from 'vue'
 import {
   ChevronLeft,
@@ -106,7 +107,7 @@ async function handleSetDefault(config: BankConfig) {
 }
 
 async function handleDeleteBank(config: BankConfig) {
-  if (!window.confirm(t.value('settings.deleteConfirm'))) return
+  if (!(await confirmAction(t.value('settings.deleteConfirm'), { danger: true }))) return
 
   try {
     activeActionId.value = config.id

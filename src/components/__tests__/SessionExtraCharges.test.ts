@@ -5,6 +5,11 @@ import SessionExtraCharges from '@/components/SessionExtraCharges.vue'
 import { useLangStore } from '@/stores/lang'
 import type { Member } from '@/types'
 
+const confirmMock = vi.hoisted(() => vi.fn())
+vi.mock('@/composables/useConfirm', () => ({
+  confirmAction: (...a: unknown[]) => confirmMock(...a),
+}))
+
 // One Supabase chain builder per `from()` call; each chain resolves with the next queued result (default: the
 // charges list). The record keeps the chain for exact payload assertions.
 const h = vi.hoisted(() => ({
@@ -228,10 +233,7 @@ describe('SessionExtraCharges (I/O matrix)', () => {
 
   // Row: Extra delete
   it('delete confirmed: deletes by id and emits changed', async () => {
-    vi.stubGlobal(
-      'confirm',
-      vi.fn(() => true),
-    )
+    confirmMock.mockResolvedValue(true)
     h.charges = [{ ...charge, member: { display_name: 'An' } }]
     const w = await mountCharges()
     const del = w.get(`tr button[aria-label="${t('common.delete')}"]`)
@@ -240,7 +242,7 @@ describe('SessionExtraCharges (I/O matrix)', () => {
     h.queue.push({ data: null, error: null })
     await del.trigger('click')
     await flushPromises()
-    expect(confirm).toHaveBeenCalledWith(t('extraCharge.deleteConfirm'))
+    expect(confirmMock.mock.calls.at(-1)![0]).toBe(t('extraCharge.deleteConfirm'))
     expect(h.chains[1]).toEqual({
       table: 'session_extra_charges',
       calls: [
@@ -252,10 +254,7 @@ describe('SessionExtraCharges (I/O matrix)', () => {
   })
 
   it('delete cancelled: no call', async () => {
-    vi.stubGlobal(
-      'confirm',
-      vi.fn(() => false),
-    )
+    confirmMock.mockResolvedValue(false)
     h.charges = [{ ...charge, member: { display_name: 'An' } }]
     const w = await mountCharges()
     await w.get(`[data-ds="Extra Charge Item"] button`).trigger('click')
@@ -266,10 +265,7 @@ describe('SessionExtraCharges (I/O matrix)', () => {
 
   it('delete error shows a toast', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    vi.stubGlobal(
-      'confirm',
-      vi.fn(() => true),
-    )
+    confirmMock.mockResolvedValue(true)
     h.charges = [{ ...charge, member: { display_name: 'An' } }]
     const w = await mountCharges()
     h.queue.push({ data: null, error: { message: 'delete failed' } })

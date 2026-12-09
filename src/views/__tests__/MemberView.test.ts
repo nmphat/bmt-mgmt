@@ -6,6 +6,11 @@ import MemberView from '@/views/MemberView.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useLangStore } from '@/stores/lang'
 
+const confirmMock = vi.hoisted(() => vi.fn())
+vi.mock('@/composables/useConfirm', () => ({
+  confirmAction: (...a: unknown[]) => confirmMock(...a),
+}))
+
 // One Supabase chain builder per `from()` call; the record keeps the chain for exact payload assertions.
 const h = vi.hoisted(() => ({
   result: { data: null, error: null } as any,
@@ -356,21 +361,21 @@ describe('MemberView (I/O matrix)', () => {
   // Row: Delete member
   it('delete member: delete().eq(id) after confirm and the member is removed', async () => {
     h.result = { data: [member('m1', 'An')], error: null }
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const confirm = confirmMock.mockResolvedValue(true)
     const { w } = await mountMembers('admin')
     await rowDelete(w).trigger('click')
     await flushPromises()
     const chain = chainWith('delete')!
     expect(chain.calls.map((c) => c.m)).toEqual(['delete', 'eq'])
     expect(chain.calls[1]!.args).toEqual(['id', 'm1'])
-    expect(confirm).toHaveBeenCalledWith(t('member.deleteConfirm', { name: 'An' }))
+    expect(confirmMock.mock.calls.at(-1)![0]).toBe(t('member.deleteConfirm', { name: 'An' }))
     expect(w.findAll('tbody tr')).toHaveLength(0)
     expect(h.toast.success).toHaveBeenCalledWith(t('toast.memberDeleted'))
   })
 
   it('delete member: confirm false does not call delete', async () => {
     h.result = { data: [member('m1', 'An')], error: null }
-    vi.spyOn(window, 'confirm').mockReturnValue(false)
+    confirmMock.mockResolvedValue(false)
     const { w } = await mountMembers('admin')
     await rowDelete(w).trigger('click')
     await flushPromises()

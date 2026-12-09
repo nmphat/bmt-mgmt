@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from '@/composables/useConfirm'
 import PageContainer from '@/components/ui/PageContainer.vue'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
@@ -115,7 +116,7 @@ async function handleSetActive(id: string) {
 }
 
 async function handleDelete(id: string) {
-  if (!confirm(t.value('profile.deleteConfirm'))) return
+  if (!(await confirmAction(t.value('profile.deleteConfirm'), { danger: true }))) return
   await removeConfig(id)
 }
 

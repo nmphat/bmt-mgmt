@@ -8,6 +8,11 @@ import { useAuthStore } from '@/stores/auth'
 import { useLangStore } from '@/stores/lang'
 import { formatCurrency } from '@/utils/formatters'
 
+const confirmMock = vi.hoisted(() => vi.fn())
+vi.mock('@/composables/useConfirm', () => ({
+  confirmAction: (...a: unknown[]) => confirmMock(...a),
+}))
+
 const h = vi.hoisted(() => ({
   debt: null as unknown as Promise<{ data: unknown }>,
   bank: null as any,
@@ -249,7 +254,7 @@ describe('ProfileView (I/O matrix)', () => {
 
   it('bank rows: Badge Small Success on the active row; toggle and delete call through', async () => {
     setupBank([bank('1', true), bank('2', false)])
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    confirmMock.mockResolvedValue(true)
     const { w } = await mountProfile('admin')
     const rows = w.findAll('div.px-5.py-4.border-b.border-line-subtle')
     expect(rows).toHaveLength(2)

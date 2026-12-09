@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from '@/composables/useConfirm'
 import { ref, onMounted } from 'vue'
 import { supabase } from '@/lib/supabase'
 import type { Member } from '@/types'
@@ -115,7 +116,7 @@ async function addMember() {
 
 async function deleteMember(id: string, name: string) {
   if (!authStore.isAdmin) return
-  if (!confirm(t.value('member.deleteConfirm', { name }))) {
+  if (!(await confirmAction(t.value('member.deleteConfirm', { name }), { danger: true }))) {
     return
   }
 
