@@ -7,15 +7,15 @@ import { useToast } from 'vue-toastification'
 import { shuttleTotal } from '@/utils/courtCost'
 import { formatCurrency } from '@/utils/formatters'
 import type { ShuttleUsageEntry } from '@/types'
-import { Plus, Minus, Save, X } from 'lucide-vue-next'
+import { Plus, Save, X } from 'lucide-vue-next'
 import { RouterLink } from 'vue-router'
 import Button from '@/components/ui/Button.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import FieldMessage from '@/components/ui/FieldMessage.vue'
 import FormField from '@/components/ui/FormField.vue'
 import IconButton from '@/components/ui/IconButton.vue'
-import Input from '@/components/ui/Input.vue'
 import Select from '@/components/ui/Select.vue'
+import StepperInput from '@/components/ui/StepperInput.vue'
 
 const props = defineProps<{
   sessionId: string
@@ -92,22 +92,6 @@ function changeType(index: number, typeId: string) {
   row.name = type.name
   row.tube_price = type.tube_price
   row.per_tube = type.per_tube
-}
-
-function increment(index: number) {
-  const row = rows.value[index]
-  if (row) {
-    dirty.value = true
-    row.used = (Number(row.used) || 0) + 1
-  }
-}
-
-function decrement(index: number) {
-  const row = rows.value[index]
-  if (row) {
-    dirty.value = true
-    row.used = Math.max(0, (Number(row.used) || 0) - 1)
-  }
 }
 
 function setUsed(index: number, value: number) {
@@ -189,49 +173,19 @@ async function handleSave() {
                 </option>
               </Select>
             </FormField>
-            <div
-              data-ds="Stepper"
-              :data-ds-state="disabled ? 'Disabled' : row.used <= 0 ? 'Min' : 'Default'"
-              class="flex items-center gap-1"
-            >
-              <IconButton
-                :icon="Minus"
-                :label="t('shuttle.decrease')"
-                :disabled="disabled || row.used <= 0"
-                :data-testid="`dec-${i}`"
-                size="Default"
-                shape="Square"
-                variant="Outline"
-                @click="decrement(i)"
-              />
-              <div class="w-16">
-                <Input
-                  :model-value="row.used"
-                  :model-modifiers="{ lazy: true }"
-                  :disabled="disabled"
-                  type="number"
-                  min="0"
-                  :data-testid="`used-${i}`"
-                  :aria-label="t('shuttle.used')"
-                  size="Default"
-                  @update:model-value="setUsed(i, Number($event))"
-                />
-              </div>
-              <IconButton
-                :icon="Plus"
-                :label="t('shuttle.increase')"
+            <div class="flex items-center justify-between gap-3 sm:justify-end">
+              <StepperInput
+                :model-value="Number(row.used) || 0"
                 :disabled="disabled"
-                :data-testid="`inc-${i}`"
-                size="Default"
-                shape="Square"
-                variant="Outline"
-                @click="increment(i)"
+                :test-id="String(i)"
+                :decrease-label="t('shuttle.decrease')"
+                :increase-label="t('shuttle.increase')"
+                :input-label="t('shuttle.used')"
+                @update:model-value="setUsed(i, $event)"
               />
-            </div>
-            <div
-              class="text-sm font-bold text-fg-primary sm:flex sm:h-11 sm:w-28 sm:items-center sm:justify-end"
-            >
-              {{ formatCurrency(shuttleTotal([row])) }}
+              <div class="min-w-24 text-right text-sm font-bold tabular-nums text-fg-primary">
+                {{ formatCurrency(shuttleTotal([row])) }}
+              </div>
             </div>
             <IconButton
               v-if="!disabled"

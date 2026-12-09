@@ -18,7 +18,9 @@ describe('PageContainer', () => {
     const w = mount(PageContainer, { props: { width: 'Narrow' } })
     expect(w.attributes('data-ds-width')).toBe('Narrow')
     expect(
-      (w.element.firstElementChild as HTMLElement).classList.contains('max-w-[var(--page-max-w-narrow)]'),
+      (w.element.firstElementChild as HTMLElement).classList.contains(
+        'max-w-[var(--page-max-w-narrow)]',
+      ),
     ).toBe(true)
   })
 })
