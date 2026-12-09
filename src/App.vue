@@ -1,15 +1,28 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import AppHeader from '@/components/AppHeader.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import BottomNav from '@/components/BottomNav.vue'
 
 const authStore = useAuthStore()
+const route = useRoute()
+const router = useRouter()
 
 onMounted(async () => {
   await authStore.initialize()
 })
+
+// Session expired or signed out in another tab while on a protected page: send to login.
+watch(
+  () => authStore.isAuthenticated,
+  (signedIn) => {
+    if (!signedIn && !authStore.loading && route.matched.some((r) => r.meta.requiresAuth)) {
+      router.replace({ name: 'login', query: { redirect: route.fullPath, reason: 'auth' } })
+    }
+  },
+)
 </script>
 
 <template>

@@ -14,7 +14,7 @@ export const useAuthStore = defineStore('auth', () => {
   const profile = ref<MemberProfile | null>(null)
   const loading = ref(true)
   // Track initialization state to prevent duplicate subscriptions
-  let isInitialized = false
+  let initPromise: Promise<void> | null = null
   let authSubscription: Subscription | null = null
 
   const isAuthenticated = computed(() => !!user.value)
@@ -38,11 +38,14 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  async function initialize() {
-    // Prevent double-initialization (e.g. called from both App.vue and router guard)
-    if (isInitialized) return
-    isInitialized = true
+  // App.vue and the router guard both call this; they share one in-flight promise so the guard
+  // waits for the real session instead of seeing loading=true with no user and bouncing to login.
+  function initialize(): Promise<void> {
+    initPromise ??= runInitialize()
+    return initPromise
+  }
 
+  async function runInitialize() {
     loading.value = true
     const {
       data: { session },
@@ -99,7 +102,7 @@ export const useAuthStore = defineStore('auth', () => {
   async function signOut() {
     authSubscription?.unsubscribe()
     authSubscription = null
-    isInitialized = false
+    initPromise = null
     await supabase.auth.signOut()
     user.value = null
     profile.value = null

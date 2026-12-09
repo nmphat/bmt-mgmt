@@ -56,17 +56,26 @@ const router = createRouter({
       name: 'profile',
       component: () => import('../views/ProfileView.vue'),
     },
+    {
+      path: '/:pathMatch(.*)*',
+      name: 'not-found',
+      component: () => import('../views/NotFoundView.vue'),
+    },
   ],
 })
 
 router.beforeEach(async (to, from, next) => {
   const authStore = useAuthStore()
 
-  // Wait for auth to finish initializing (initialized by App.vue's onMounted).
-  // We do NOT call initialize() here to avoid duplicate onAuthStateChange subscriptions.
-  // Instead, poll until loading is false (it will be set false by App.vue's initialize()).
-  if (authStore.loading) {
-    await authStore.initialize()
+  // initialize() is idempotent and returns the shared in-flight promise, so this waits for the
+  // session whether App.vue or this guard started it.
+  await authStore.initialize()
+
+  // A signed-in user has nothing to do on /login.
+  if (to.name === 'login' && authStore.isAuthenticated) {
+    const redirect = to.query.redirect
+    next(typeof redirect === 'string' && redirect.startsWith('/') ? redirect : '/')
+    return
   }
 
   const requiresAuth = to.matched.some((record) => record.meta.requiresAuth)
@@ -84,8 +93,8 @@ router.beforeEach(async (to, from, next) => {
   }
 
   if (requiresAdmin && !authStore.isAdmin) {
-    // Redirect non-admins to home if they try to access admin pages
-    next({ name: 'home' })
+    // Non-admins go home with a reason the page can show.
+    next({ name: 'home', query: { reason: 'forbidden' } })
     return
   }
 

@@ -392,6 +392,11 @@ export const messages = {
       saveBank: 'Lưu',
       guestPrompt: 'Đăng nhập để xem hồ sơ',
     },
+    notFound: {
+      title: 'Không tìm thấy trang',
+      body: 'Đường dẫn này không tồn tại hoặc đã bị xoá.',
+      forbidden: 'Bạn không có quyền truy cập trang đó.',
+    },
     shell: {
       languageSwitcher: 'Đổi ngôn ngữ',
       openUserMenu: 'Mở menu người dùng',
@@ -792,6 +797,11 @@ export const messages = {
       deleteConfirm: 'Remove this bank?',
       saveBank: 'Save',
       guestPrompt: 'Sign in to view your profile',
+    },
+    notFound: {
+      title: 'Page not found',
+      body: 'This link does not exist or was removed.',
+      forbidden: 'You do not have access to that page.',
     },
     shell: {
       languageSwitcher: 'Language switcher',

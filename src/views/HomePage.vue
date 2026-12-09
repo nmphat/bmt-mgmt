@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRoute } from 'vue-router'
 import { ref, onMounted, computed, nextTick } from 'vue'
 import { supabase } from '@/lib/supabase'
 import type { MemberDebtSummary, GroupPaymentData } from '@/types'
@@ -9,10 +10,13 @@ import { useToast } from 'vue-toastification'
 import CashPaymentModal from '@/components/CashPaymentModal.vue'
 import { useAuthStore } from '@/stores/auth'
 import PageContainer from '@/components/ui/PageContainer.vue'
+import Alert from '@/components/ui/Alert.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
 
 const langStore = useLangStore()
 const t = computed(() => langStore.t)
+const route = useRoute()
+const forbidden = computed(() => route.query.reason === 'forbidden')
 const toast = useToast()
 const authStore = useAuthStore()
 
@@ -230,6 +234,9 @@ onMounted(fetchDebts)
 
 <template>
   <PageContainer width="Wide">
+    <Alert v-if="forbidden" tone="Warning" variant="Box" class="mb-4" role="alert">
+      {{ t('notFound.forbidden') }}
+    </Alert>
     <PageHeader layout="Title" :title="t('debt.title')" class="mb-6" />
 
     <HomeDebtTable
