@@ -22,17 +22,18 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function fetchProfile(userId: string) {
     try {
-      const { data, error } = await supabase
-        .from('members')
-        .select('id, role, display_name')
-        .eq('user_id', userId)
-        .single()
+      const { data, error } = await supabase.rpc('get_my_profile')
 
       if (error) {
         console.warn('Error fetching member profile:', error)
         return
       }
-      profile.value = data as MemberProfile
+      const row = (data as MemberProfile[] | null)?.[0]
+      if (!row) {
+        console.warn('No member profile for user', userId)
+        return
+      }
+      profile.value = row
     } catch (e) {
       console.error('Exception fetching profile:', e)
     }

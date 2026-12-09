@@ -36,7 +36,7 @@ vi.mock('@/lib/supabase', async () => {
     h.requests.push(u.includes('/auth/v1/token') ? 'refresh' : 'rest')
     const body = u.includes('/auth/v1/token')
       ? session(3600, 'r2')
-      : { id: 'm1', role: 'admin', display_name: 'An' }
+      : [{ id: 'm1', role: 'admin', display_name: 'An' }]
     return new Response(JSON.stringify(body), {
       status: 200,
       headers: { 'content-type': 'application/json' },

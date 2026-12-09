@@ -197,6 +197,8 @@ export const messages = {
       extraChargeDeleted: 'Đã xóa phí',
     },
     member: {
+      notFound: 'Không tìm thấy thành viên.',
+      detailLoadError: 'Không tải được thông tin thành viên.',
       title: 'Thành viên',
       newName: 'Thêm',
       displayName: 'Tên hiển thị',
@@ -629,6 +631,8 @@ export const messages = {
       extraChargeDeleted: 'Charge deleted',
     },
     member: {
+      notFound: 'Member not found.',
+      detailLoadError: 'Could not load this member.',
       title: 'Members',
       newName: 'Add',
       displayName: 'Display Name',

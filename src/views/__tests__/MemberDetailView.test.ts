@@ -7,7 +7,7 @@ import { useLangStore } from '@/stores/lang'
 
 // One Supabase chain builder per `from()` call, keyed by table; `rpc` records its arguments.
 const h = vi.hoisted(() => ({
-  tables: {} as Record<string, any>,
+  detail: { data: null, error: null } as any,
   rpc: { data: null, error: null } as any,
   rpcCalls: [] as any[],
   toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
@@ -15,17 +15,9 @@ const h = vi.hoisted(() => ({
 
 vi.mock('@/lib/supabase', () => ({
   supabase: {
-    from: vi.fn((table: string) => {
-      const builder: any = {}
-      for (const method of ['select', 'eq', 'order', 'in', 'single']) {
-        builder[method] = vi.fn(() => builder)
-      }
-      builder.then = (resolve: any) => resolve(h.tables[table] ?? { data: null, error: null })
-      return builder
-    }),
     rpc: vi.fn((...args: any[]) => {
       h.rpcCalls.push(args)
-      return Promise.resolve(h.rpc)
+      return Promise.resolve(args[0] === 'get_member_detail' ? h.detail : h.rpc)
     }),
   },
 }))
@@ -80,14 +72,22 @@ const session = (over: Record<string, unknown> = {}) => ({
   ...over,
 })
 
-// `debt` overrides the whole view_member_debt_summary response (e.g. a pending promise for the loading state).
-function setup(opts: { debt?: any; debtTotal?: number; sessions?: any[] } = {}) {
-  h.tables = {}
-  h.tables['view_member_debt_summary'] =
-    opts.debt ??
-    ({ data: [{ display_name: 'An Nguyen', total_debt: opts.debtTotal ?? 0 }], error: null } as any)
-  h.tables['view_member_session_details'] = { data: opts.sessions ?? [], error: null }
-  h.tables['interval_presence'] = { data: [], error: null }
+// `detail` overrides the whole get_member_detail response (a pending promise for loading, an error, null for missing).
+function setup(
+  opts: { detail?: any; debtTotal?: number; sessions?: any[]; intervals?: any[] } = {},
+) {
+  h.detail =
+    opts.detail ??
+    ({
+      data: {
+        member_id: 'm1',
+        display_name: 'An Nguyen',
+        total_debt: opts.debtTotal ?? 0,
+        sessions: opts.sessions ?? [],
+        intervals: opts.intervals ?? [],
+      },
+      error: null,
+    } as any)
 }
 
 async function mountDetail() {
@@ -121,7 +121,7 @@ const showMore = (w: W) => w.get('[data-ds="Button"][data-ds-style="Outline Bran
 
 describe('MemberDetailView (I/O matrix)', () => {
   beforeEach(() => {
-    h.tables = {}
+    h.detail = { data: null, error: null }
     h.rpc = { data: null, error: null }
     h.rpcCalls = []
     h.toast.error.mockReset()
@@ -147,8 +147,41 @@ describe('MemberDetailView (I/O matrix)', () => {
     expect(iconBtn.attributes('aria-label')).toBe(t('common.back'))
     expect(iconBtn.find('svg.lucide-arrow-left').exists()).toBe(true)
 
+    window.history.replaceState({ back: '/members' }, '')
     await iconBtn.trigger('click')
     expect(back).toHaveBeenCalledTimes(1)
+  })
+
+  it('back with no history (opened from a shared link): goes to /members instead of leaving the app', async () => {
+    setup()
+    window.history.replaceState({}, '')
+    const { w, back, push } = await mountDetail()
+    await w.get('[data-ds="Page Header"] [data-ds="Icon Button"]').trigger('click')
+    expect(back).not.toHaveBeenCalled()
+    expect(push).toHaveBeenCalledWith('/members')
+  })
+
+  it('unknown member: not-found message instead of an empty person with 0 debt', async () => {
+    setup({ detail: { data: null, error: null } })
+    const { w } = await mountDetail()
+    expect(w.get('[data-testid="member-detail-problem"]').text()).toContain(t('member.notFound'))
+    expect(w.find('span.text-3xl').exists()).toBe(false)
+  })
+
+  it('load error: message with Retry that refetches', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    setup({ detail: { data: null, error: new Error('down') } })
+    const { w } = await mountDetail()
+    const box = w.get('[data-testid="member-detail-problem"]')
+    expect(box.text()).toContain(t('member.detailLoadError'))
+    setup({ debtTotal: 5000 })
+    await box
+      .findAll('[data-ds="Button"]')
+      .find((b) => b.text() === t('common.retry'))!
+      .trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="member-detail-problem"]').exists()).toBe(false)
+    expect(w.get('span.text-3xl').text()).toMatch(/5\.000/)
   })
 
   // Row: Debt summary
@@ -221,7 +254,7 @@ describe('MemberDetailView (I/O matrix)', () => {
 
   // Row: Session history
   it('session history loading: Spinner 32', async () => {
-    setup({ debt: new Promise(() => {}) })
+    setup({ detail: new Promise(() => {}) })
     const { w } = await mountDetail()
     expect(w.get('[data-ds="Spinner"]').attributes('data-ds-size')).toBe('32')
     expect(mobileItems(w)).toHaveLength(0)

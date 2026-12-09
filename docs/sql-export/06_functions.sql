@@ -1761,3 +1761,122 @@ BEGIN
   END IF;
 END;
 $function$;
+
+CREATE OR REPLACE FUNCTION public.list_members()
+ RETURNS TABLE(id uuid, display_name text, role text, is_active boolean, created_at timestamptz, updated_at timestamptz)
+ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
+AS $function$
+  SELECT m.id, m.display_name, m.role::text, COALESCE(m.is_active, true), m.created_at, m.updated_at
+  FROM members m
+  ORDER BY lower(m.display_name), m.id;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.get_member(p_id uuid)
+ RETURNS TABLE(id uuid, display_name text, role text, is_active boolean, created_at timestamptz, updated_at timestamptz)
+ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
+AS $function$
+  SELECT m.id, m.display_name, m.role::text, COALESCE(m.is_active, true), m.created_at, m.updated_at
+  FROM members m WHERE m.id = p_id;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.get_my_profile()
+ RETURNS TABLE(id uuid, role text, display_name text)
+ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
+AS $function$
+  SELECT m.id, m.role::text, m.display_name FROM members m WHERE m.user_id = auth.uid() LIMIT 1;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.add_member(p_display_name text, p_role text DEFAULT 'member', p_is_active boolean DEFAULT true)
+ RETURNS TABLE(id uuid, display_name text, role text, is_active boolean, created_at timestamptz, updated_at timestamptz)
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp
+AS $function$
+#variable_conflict use_column
+DECLARE v_name text := btrim(COALESCE(p_display_name,'')); v_id uuid;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM members a WHERE a.user_id = auth.uid() AND a.role = 'admin') THEN
+    RAISE EXCEPTION 'Chỉ admin được thực hiện thao tác này';
+  END IF;
+  IF v_name = '' THEN RAISE EXCEPTION 'Tên không được để trống'; END IF;
+  IF p_role NOT IN ('admin','member') THEN RAISE EXCEPTION 'Vai trò không hợp lệ: %', p_role; END IF;
+  IF EXISTS (SELECT 1 FROM members x WHERE lower(btrim(x.display_name)) = lower(v_name)) THEN
+    RAISE EXCEPTION 'Tên thành viên đã tồn tại';
+  END IF;
+  INSERT INTO members AS ins (display_name, role, is_active) VALUES (v_name, p_role::user_role, COALESCE(p_is_active, true))
+  RETURNING ins.id INTO v_id;
+  RETURN QUERY SELECT m.id, m.display_name, m.role::text, COALESCE(m.is_active,true), m.created_at, m.updated_at FROM members m WHERE m.id = v_id;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.update_member(p_id uuid, p_display_name text, p_role text, p_is_active boolean)
+ RETURNS void
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp
+AS $function$
+DECLARE v_name text := btrim(COALESCE(p_display_name,'')); v_old_role text;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM members WHERE user_id = auth.uid() AND role = 'admin') THEN
+    RAISE EXCEPTION 'Chỉ admin được thực hiện thao tác này';
+  END IF;
+  IF v_name = '' THEN RAISE EXCEPTION 'Tên không được để trống'; END IF;
+  IF p_role NOT IN ('admin','member') THEN RAISE EXCEPTION 'Vai trò không hợp lệ: %', p_role; END IF;
+  SELECT role::text INTO v_old_role FROM members WHERE id = p_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Không tìm thấy thành viên: %', p_id; END IF;
+  IF EXISTS (SELECT 1 FROM members WHERE id <> p_id AND lower(btrim(display_name)) = lower(v_name)) THEN
+    RAISE EXCEPTION 'Tên thành viên đã tồn tại';
+  END IF;
+  IF v_old_role = 'admin' AND p_role <> 'admin'
+     AND NOT EXISTS (SELECT 1 FROM members WHERE id <> p_id AND role = 'admin') THEN
+    RAISE EXCEPTION 'Không thể bỏ quyền admin cuối cùng';
+  END IF;
+  UPDATE members SET display_name = v_name, role = p_role::user_role, is_active = COALESCE(p_is_active, true), updated_at = now()
+  WHERE id = p_id;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.delete_member(p_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp
+AS $function$
+DECLARE v_role text;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM members WHERE user_id = auth.uid() AND role = 'admin') THEN
+    RAISE EXCEPTION 'Chỉ admin được thực hiện thao tác này';
+  END IF;
+  SELECT role::text INTO v_role FROM members WHERE id = p_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Không tìm thấy thành viên: %', p_id; END IF;
+  IF v_role = 'admin' AND NOT EXISTS (SELECT 1 FROM members WHERE id <> p_id AND role = 'admin') THEN
+    RAISE EXCEPTION 'Không thể xoá admin cuối cùng';
+  END IF;
+  DELETE FROM members WHERE id = p_id;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.get_member_detail(p_member_id uuid)
+ RETURNS jsonb
+ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp
+AS $function$
+  SELECT CASE WHEN m.id IS NULL THEN NULL ELSE jsonb_build_object(
+    'member_id', m.id,
+    'display_name', m.display_name,
+    'total_debt', COALESCE((
+      SELECT sum(scs.final_amount - scs.paid_amount)
+      FROM session_costs_snapshot scs JOIN sessions s ON s.id = scs.session_id
+      WHERE scs.member_id = m.id AND scs.status <> 'paid' AND s.deleted_at IS NULL), 0),
+    'sessions', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+        'snapshot_id', scs.id, 'session_id', scs.session_id, 'session_title', s.title,
+        'start_time', s.start_time, 'final_amount', scs.final_amount, 'paid_amount', scs.paid_amount,
+        'remaining_amount', scs.final_amount - scs.paid_amount, 'court_fee_amount', scs.court_fee_amount,
+        'shuttle_fee_amount', scs.shuttle_fee_amount, 'extra_fee_amount', scs.extra_fee_amount,
+        'status', scs.status, 'payment_code', scs.payment_code) ORDER BY s.start_time DESC NULLS LAST, scs.id)
+      FROM session_costs_snapshot scs JOIN sessions s ON s.id = scs.session_id
+      WHERE scs.member_id = m.id AND s.deleted_at IS NULL), '[]'::jsonb),
+    'intervals', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object('session_id', si.session_id, 'start_time', si.start_time, 'end_time', si.end_time)
+                       ORDER BY si.start_time)
+      FROM interval_presence ip JOIN session_intervals si ON si.id = ip.interval_id
+      JOIN sessions s ON s.id = si.session_id AND s.deleted_at IS NULL
+      WHERE ip.member_id = m.id AND ip.is_present
+        AND EXISTS (SELECT 1 FROM session_costs_snapshot x WHERE x.member_id = m.id AND x.session_id = si.session_id)), '[]'::jsonb)
+  ) END
+  FROM (SELECT 1) one LEFT JOIN members m ON m.id = p_member_id;
+$function$;

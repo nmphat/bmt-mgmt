@@ -12,16 +12,10 @@ vi.mock('@/lib/supabase', () => ({
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }),
       signOut: vi.fn(async () => ({ error: null })),
     },
-    from: () => ({
-      select: () => ({
-        eq: () => ({
-          single: async () => ({
-            data: { id: 'm1', role: 'admin', display_name: 'An' },
-            error: null,
-          }),
-        }),
-      }),
-    }),
+    rpc: async (fn: string) =>
+      fn === 'get_my_profile'
+        ? { data: [{ id: 'm1', role: 'admin', display_name: 'An' }], error: null }
+        : { data: null, error: { message: 'unexpected rpc' } },
   },
 }))
 

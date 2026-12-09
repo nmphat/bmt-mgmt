@@ -43,13 +43,10 @@ const newMember = ref({
 async function fetchMembers() {
   try {
     loading.value = true
-    const { data, error } = await supabase
-      .from('members')
-      .select('*')
-      .order('display_name', { ascending: true })
+    const { data, error } = await supabase.rpc('list_members')
 
     if (error) throw error
-    const sortedMembers = (data || []) as Member[]
+    const sortedMembers = [...((data || []) as Member[])]
     const locale = langStore.currentLang
     sortedMembers.sort((a, b) => a.display_name.localeCompare(b.display_name, locale))
     members.value = sortedMembers
@@ -82,15 +79,16 @@ async function addMember() {
 
   try {
     actionLoading.value = true
-    const { data, error } = await supabase
-      .from('members')
-      .insert([{ ...newMember.value, display_name: trimmedName }])
-      .select()
+    const { data, error } = await supabase.rpc('add_member', {
+      p_display_name: trimmedName,
+      p_role: newMember.value.role,
+      p_is_active: newMember.value.is_active,
+    })
 
     if (error) throw error
 
-    if (data) {
-      members.value.push(data[0])
+    if (data && (data as Member[]).length > 0) {
+      members.value.push((data as Member[])[0]!)
       const locale = langStore.currentLang
       members.value.sort((a, b) => a.display_name.localeCompare(b.display_name, locale))
     }
@@ -122,7 +120,7 @@ async function deleteMember(id: string, name: string) {
 
   try {
     actionLoading.value = true
-    const { error } = await supabase.from('members').delete().eq('id', id)
+    const { error } = await supabase.rpc('delete_member', { p_id: id })
 
     if (error) throw error
 
@@ -158,7 +156,9 @@ async function saveEdit(id: string) {
     toast.error(t.value('member.duplicateName'))
     return
   }
+  if (actionLoading.value) return
   try {
+    actionLoading.value = true
     const updates = {
       display_name: trimmedName,
       role: editForm.value.role,
@@ -166,7 +166,12 @@ async function saveEdit(id: string) {
       updated_at: new Date().toISOString(),
     }
 
-    const { error } = await supabase.from('members').update(updates).eq('id', id)
+    const { error } = await supabase.rpc('update_member', {
+      p_id: id,
+      p_display_name: trimmedName,
+      p_role: editForm.value.role ?? 'member',
+      p_is_active: editForm.value.is_active ?? true,
+    })
 
     if (error) throw error
 
@@ -181,6 +186,8 @@ async function saveEdit(id: string) {
   } catch (error) {
     console.error('Error updating member:', error)
     toast.error(t.value('toast.error', { message: (error as any).message }))
+  } finally {
+    actionLoading.value = false
   }
 }
 

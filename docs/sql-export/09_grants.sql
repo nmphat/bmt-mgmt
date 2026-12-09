@@ -109,3 +109,19 @@ GRANT  EXECUTE ON FUNCTION public.set_active_bank_config(uuid) TO authenticated;
 GRANT  EXECUTE ON FUNCTION public.delete_bank_config(uuid) TO authenticated;
 REVOKE EXECUTE ON FUNCTION public.list_bank_configs() FROM PUBLIC;
 GRANT  EXECUTE ON FUNCTION public.list_bank_configs() TO anon, authenticated;
+
+REVOKE EXECUTE ON FUNCTION public.add_member(text,text,boolean) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.update_member(uuid,text,text,boolean) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.delete_member(uuid) FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION public.add_member(text,text,boolean) TO authenticated;
+GRANT  EXECUTE ON FUNCTION public.update_member(uuid,text,text,boolean) TO authenticated;
+GRANT  EXECUTE ON FUNCTION public.delete_member(uuid) TO authenticated;
+REVOKE EXECUTE ON FUNCTION public.list_members() FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.get_member(uuid) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.get_my_profile() FROM PUBLIC;
+GRANT  EXECUTE ON FUNCTION public.list_members() TO anon, authenticated;
+GRANT  EXECUTE ON FUNCTION public.get_member(uuid) TO anon, authenticated;
+GRANT  EXECUTE ON FUNCTION public.get_my_profile() TO authenticated;
+
+REVOKE EXECUTE ON FUNCTION public.get_member_detail(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_member_detail(uuid) TO anon, authenticated;
