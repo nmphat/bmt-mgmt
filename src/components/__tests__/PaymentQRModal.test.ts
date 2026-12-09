@@ -19,6 +19,7 @@ const h = vi.hoisted(() => ({
   banks: [] as any[],
   poll: { data: null, error: null } as any,
   polls: [] as any[],
+  apps: { autofill: [] as any[], others: [] as any[], mobile: false },
   toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
 }))
 
@@ -34,6 +35,17 @@ vi.mock('@/lib/supabase', () => ({
     }),
   },
 }))
+vi.mock('@/composables/useBankApps', async () => {
+  const { ref } = await import('vue')
+  return {
+    isMobileDevice: () => h.apps.mobile,
+    useBankApps: () => ({
+      autofill: ref(h.apps.autofill),
+      others: ref(h.apps.others),
+      loading: ref(false),
+    }),
+  }
+})
 vi.mock('vue-toastification', () => ({ useToast: () => h.toast }))
 
 const t = (key: string, params?: any) => useLangStore().t(key, params)
@@ -58,11 +70,13 @@ const group: GroupPaymentData = {
   ],
 }
 
+const mounted: { unmount: () => void }[] = []
 async function open(props: Record<string, any> = {}) {
   setActivePinia(createPinia())
   const w = mount(PaymentQRModal, {
     props: { show: false, snapshot, memberName: 'An', ...props },
   })
+  mounted.push(w)
   await w.setProps({ show: true })
   await flushPromises()
   return w
@@ -73,9 +87,11 @@ beforeEach(() => {
   h.poll = { data: null, error: null }
   h.banks = [BANK]
   h.polls = []
+  h.apps = { autofill: [], others: [], mobile: false }
   vi.clearAllMocks()
 })
 afterEach(() => {
+  mounted.splice(0).forEach((w) => w.unmount()) // drop the document-level listeners
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -86,6 +102,7 @@ describe('PaymentQRModal (I/O matrix)', () => {
   it('created already open: loads the bank config and shows the QR image', async () => {
     setActivePinia(createPinia())
     const w = mount(PaymentQRModal, { props: { show: true, snapshot, memberName: 'An' } })
+    mounted.push(w)
     await flushPromises()
     const src = w.get('[data-ds="QR Image"] img').attributes('src')
     expect(src).toContain('img.vietqr.io/image/')
@@ -95,10 +112,81 @@ describe('PaymentQRModal (I/O matrix)', () => {
 
   it('created already open: starts polling the payment status', async () => {
     setActivePinia(createPinia())
-    mount(PaymentQRModal, { props: { show: true, snapshot, memberName: 'An' } })
+    mounted.push(mount(PaymentQRModal, { props: { show: true, snapshot, memberName: 'An' } }))
     await flushPromises()
     await vi.advanceTimersByTimeAsync(5000)
     expect(h.polls[0]).toEqual({ p_snapshot_ids: ['snap1'], p_payment_code: null })
+  })
+
+  it('manual transfer info: bank, copyable account number, holder', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const w = await open()
+    const info = w.get('[data-testid="pay-bank-info"]')
+    expect(info.text()).toContain('TPB')
+    expect(info.text()).toContain('123')
+    expect(info.text()).toContain('CLB')
+    await w.get('[data-testid="copy-account"]').trigger('click')
+    await flushPromises()
+    expect(writeText).toHaveBeenCalledWith('123')
+  })
+
+  it('save QR button is there once the QR exists', async () => {
+    const w = await open()
+    expect(w.get('[data-testid="save-qr"]').text()).toContain(t('payment.saveQr'))
+  })
+
+  it('back from the bank app (tab visible again): checks the status at once, not at the next tick', async () => {
+    await open()
+    expect(h.polls).toHaveLength(0)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(h.polls).toHaveLength(1)
+  })
+
+  describe('open banking app', () => {
+    const app = (appId: string, name: string) => ({
+      appId,
+      appName: name,
+      bankName: name,
+      appLogo: `https://x/${appId}.png`,
+    })
+
+    it('desktop: no app grid', async () => {
+      h.apps = { autofill: [app('mb', 'MB Bank')], others: [], mobile: false }
+      const w = await open()
+      expect(w.find('[data-testid="pay-bank-apps"]').exists()).toBe(false)
+    })
+
+    it('mobile single: autofill link carries account, remaining amount, code and this page as return url', async () => {
+      h.apps = { autofill: [app('mb', 'MB Bank')], others: [app('vcb', 'VCB')], mobile: true }
+      const w = await open()
+      const q = new URL(w.get('[data-testid="bank-app-autofill"]').attributes('href')!)
+      expect(q.origin + q.pathname).toBe('https://dl.vietqr.io/pay')
+      expect(q.searchParams.get('app')).toBe('mb')
+      expect(q.searchParams.get('ba')).toBe('123@tpb')
+      expect(q.searchParams.get('am')).toBe('54000')
+      expect(q.searchParams.get('tn')).toBe('CL8F3A21')
+      expect(q.searchParams.get('url')).toBe(window.location.href)
+    })
+
+    it('mobile group: amount is the group total and the note is the group code', async () => {
+      h.apps = { autofill: [app('mb', 'MB Bank')], others: [], mobile: true }
+      const w = await open({ snapshot: null, groupData: group })
+      const q = new URL(w.get('[data-testid="bank-app-autofill"]').attributes('href')!)
+      expect(q.searchParams.get('am')).toBe('90000')
+      expect(q.searchParams.get('tn')).toBe('GRP1')
+    })
+
+    it('mobile: other banks folded; one only opens the app', async () => {
+      h.apps = { autofill: [app('mb', 'MB Bank')], others: [app('vcb', 'VCB')], mobile: true }
+      const w = await open()
+      expect(w.find('[data-testid="bank-app-other"]').exists()).toBe(false)
+      await w.get('[data-testid="bank-apps-more"]').trigger('click')
+      expect(w.get('[data-testid="bank-app-other"]').attributes('href')).toBe(
+        'https://dl.vietqr.io/pay?app=vcb',
+      )
+    })
   })
 
   it('hidden: nothing rendered', () => {
