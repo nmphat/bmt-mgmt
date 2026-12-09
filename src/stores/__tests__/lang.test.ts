@@ -22,6 +22,6 @@ describe('lang store', () => {
 
   it('replaces every occurrence of a placeholder', () => {
     const store = useLangStore()
-    expect(store.t('payment.groupInstructions', { count: 2, code: 'X' })).not.toContain('{code}')
+    expect(store.t('payment.groupPaymentFor', { count: 2 })).not.toContain('{count}')
   })
 })

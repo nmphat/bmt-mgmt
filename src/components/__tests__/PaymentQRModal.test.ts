@@ -19,7 +19,6 @@ const h = vi.hoisted(() => ({
   banks: [] as any[],
   poll: { data: null, error: null } as any,
   polls: [] as any[],
-  apps: { autofill: [] as any[], others: [] as any[], mobile: false },
   toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
 }))
 
@@ -35,17 +34,6 @@ vi.mock('@/lib/supabase', () => ({
     }),
   },
 }))
-vi.mock('@/composables/useBankApps', async () => {
-  const { ref } = await import('vue')
-  return {
-    isMobileDevice: () => h.apps.mobile,
-    useBankApps: () => ({
-      autofill: ref(h.apps.autofill),
-      others: ref(h.apps.others),
-      loading: ref(false),
-    }),
-  }
-})
 vi.mock('vue-toastification', () => ({ useToast: () => h.toast }))
 
 const t = (key: string, params?: any) => useLangStore().t(key, params)
@@ -87,7 +75,6 @@ beforeEach(() => {
   h.poll = { data: null, error: null }
   h.banks = [BANK]
   h.polls = []
-  h.apps = { autofill: [], others: [], mobile: false }
   vi.clearAllMocks()
 })
 afterEach(() => {
@@ -144,26 +131,34 @@ describe('PaymentQRModal (I/O matrix)', () => {
     expect(h.polls).toHaveLength(1)
   })
 
-  describe('open banking app', () => {
-    const app = (appId: string, name: string) => ({
-      appId,
-      appName: name,
-      bankName: name,
-      appLogo: `https://x/${appId}.png`,
-    })
+  describe('quick transfer: the 5 prefill apps', () => {
+    const phone = () =>
+      vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Mobile' })
 
-    it('desktop: no app grid', async () => {
-      h.apps = { autofill: [app('mb', 'MB Bank')], others: [], mobile: false }
+    it('desktop: no app row', async () => {
       const w = await open()
       expect(w.find('[data-testid="pay-bank-apps"]').exists()).toBe(false)
     })
 
-    it('mobile single: autofill link carries account, remaining amount, code and this page as return url', async () => {
-      h.apps = { autofill: [app('mb', 'MB Bank')], others: [app('vcb', 'VCB')], mobile: true }
+    it('mobile: exactly mb, icb, bidv, acb, ocb in that order, icons only', async () => {
+      phone()
       const w = await open()
-      const q = new URL(w.get('[data-testid="bank-app-autofill"]').attributes('href')!)
+      const links = w.findAll('[data-testid="bank-app"]')
+      expect(links.map((a) => new URL(a.attributes('href')!).searchParams.get('app'))).toEqual([
+        'mb',
+        'icb',
+        'bidv',
+        'acb',
+        'ocb',
+      ])
+      expect(w.get('[data-testid="pay-bank-apps"]').text()).not.toMatch(/Điền sẵn|Prefilled/)
+    })
+
+    it('mobile single: link carries account, remaining amount, code and this page as return url', async () => {
+      phone()
+      const w = await open()
+      const q = new URL(w.get('[data-testid="bank-app"]').attributes('href')!)
       expect(q.origin + q.pathname).toBe('https://dl.vietqr.io/pay')
-      expect(q.searchParams.get('app')).toBe('mb')
       expect(q.searchParams.get('ba')).toBe('123@tpb')
       expect(q.searchParams.get('am')).toBe('54000')
       expect(q.searchParams.get('tn')).toBe('CL8F3A21')
@@ -171,21 +166,11 @@ describe('PaymentQRModal (I/O matrix)', () => {
     })
 
     it('mobile group: amount is the group total and the note is the group code', async () => {
-      h.apps = { autofill: [app('mb', 'MB Bank')], others: [], mobile: true }
+      phone()
       const w = await open({ snapshot: null, groupData: group })
-      const q = new URL(w.get('[data-testid="bank-app-autofill"]').attributes('href')!)
+      const q = new URL(w.get('[data-testid="bank-app"]').attributes('href')!)
       expect(q.searchParams.get('am')).toBe('90000')
       expect(q.searchParams.get('tn')).toBe('GRP1')
-    })
-
-    it('mobile: other banks folded; one only opens the app', async () => {
-      h.apps = { autofill: [app('mb', 'MB Bank')], others: [app('vcb', 'VCB')], mobile: true }
-      const w = await open()
-      expect(w.find('[data-testid="bank-app-other"]').exists()).toBe(false)
-      await w.get('[data-testid="bank-apps-more"]').trigger('click')
-      expect(w.get('[data-testid="bank-app-other"]').attributes('href')).toBe(
-        'https://dl.vietqr.io/pay?app=vcb',
-      )
     })
   })
 
@@ -270,17 +255,17 @@ describe('PaymentQRModal (I/O matrix)', () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal('navigator', { clipboard: { writeText } })
     const w = await open()
-    await w.get('[data-ds="Copy Button"]').trigger('click')
+    await w.get('[data-testid="copy-code"]').trigger('click')
     await flushPromises()
     expect(writeText).toHaveBeenCalledWith('CL8F3A21 An')
-    expect(w.get('[data-ds="Copy Button"]').attributes('data-ds-state')).toBe('Copied')
+    expect(w.get('[data-testid="copy-code"]').attributes('data-ds-state')).toBe('Copied')
     expect(w.get('[data-ds="Transfer Code Card"]').attributes('data-ds-state')).toBe('Copied')
   })
 
   it('copy without a clipboard: error toast', async () => {
     vi.stubGlobal('navigator', {})
     const w = await open()
-    await w.get('[data-ds="Copy Button"]').trigger('click')
+    await w.get('[data-testid="copy-code"]').trigger('click')
     expect(h.toast.error).toHaveBeenCalledWith(t('payment.copyFailed'))
   })
 

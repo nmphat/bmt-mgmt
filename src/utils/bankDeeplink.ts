@@ -1,20 +1,28 @@
 // Bank app deeplinks via dl.vietqr.io (free VietQR deeplink service).
-// Only the apps in AUTOFILL_APP_IDS prefill account/amount/note; other apps just open.
+// Only these 5 apps prefill account/amount/note (verified with the service's app list), so they are the only ones offered.
 // `url` (return URL) is REQUIRED by the service: without it autofill is skipped.
+import mbLogo from '@/assets/banks/mb.png'
+import icbLogo from '@/assets/banks/icb.png'
+import bidvLogo from '@/assets/banks/bidv.png'
+import acbLogo from '@/assets/banks/acb.png'
+import ocbLogo from '@/assets/banks/ocb.png'
 
 export interface BankApp {
   appId: string
-  appName: string
-  bankName: string
-  appLogo: string
-  monthlyInstall?: number
+  name: string
+  logo: string
 }
 
-export const AUTOFILL_APP_IDS = ['mb', 'icb', 'bidv', 'acb', 'ocb'] as const
+export const AUTOFILL_APPS: readonly BankApp[] = [
+  { appId: 'mb', name: 'MB Bank', logo: mbLogo },
+  { appId: 'icb', name: 'VietinBank', logo: icbLogo },
+  { appId: 'bidv', name: 'BIDV', logo: bidvLogo },
+  { appId: 'acb', name: 'ACB', logo: acbLogo },
+  { appId: 'ocb', name: 'OCB', logo: ocbLogo },
+]
 
-export function isAutofillApp(appId: string): boolean {
-  return (AUTOFILL_APP_IDS as readonly string[]).includes(appId)
-}
+// The deeplink only opens an app installed on a phone: on desktop it does nothing, so the row is mobile-only.
+export const isMobileDevice = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
 
 export interface DeeplinkInput {
   accountNumber: string
@@ -26,7 +34,6 @@ export interface DeeplinkInput {
 }
 
 export function buildBankDeeplink(appId: string, input: DeeplinkInput): string {
-  if (!isAutofillApp(appId)) return `https://dl.vietqr.io/pay?app=${encodeURIComponent(appId)}`
   const params = [
     `app=${encodeURIComponent(appId)}`,
     `ba=${input.accountNumber}@${input.bankCode.toLowerCase()}`,
@@ -36,15 +43,4 @@ export function buildBankDeeplink(appId: string, input: DeeplinkInput): string {
     `url=${encodeURIComponent(input.returnUrl)}`,
   ]
   return `https://dl.vietqr.io/pay?${params.join('&')}`
-}
-
-/** Autofill apps first (in AUTOFILL_APP_IDS order), then the rest by installs. */
-export function sortBankApps(apps: BankApp[]): { autofill: BankApp[]; others: BankApp[] } {
-  const autofill = AUTOFILL_APP_IDS.map((id) => apps.find((a) => a.appId === id)).filter(
-    (a): a is BankApp => !!a,
-  )
-  const others = apps
-    .filter((a) => !isAutofillApp(a.appId))
-    .sort((a, b) => (b.monthlyInstall ?? 0) - (a.monthlyInstall ?? 0))
-  return { autofill, others }
 }

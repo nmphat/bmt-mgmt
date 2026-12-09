@@ -1,10 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import {
-  AUTOFILL_APP_IDS,
-  buildBankDeeplink,
-  sortBankApps,
-  type BankApp,
-} from '@/utils/bankDeeplink'
+import { AUTOFILL_APPS, buildBankDeeplink } from '@/utils/bankDeeplink'
 
 const input = {
   accountNumber: '10003392871',
@@ -31,31 +26,8 @@ describe('buildBankDeeplink', () => {
     expect(buildBankDeeplink('mb', input)).toContain('tn=CL+ABC123')
   })
 
-  it.each(AUTOFILL_APP_IDS)('%s is an autofill app', (id) => {
-    expect(buildBankDeeplink(id, input)).toContain(`app=${id}&ba=`)
-  })
-
-  it('other apps only open: bare link, nothing about the account', () => {
-    expect(buildBankDeeplink('vcb', input)).toBe('https://dl.vietqr.io/pay?app=vcb')
-  })
-})
-
-describe('sortBankApps', () => {
-  const app = (appId: string, monthlyInstall = 0): BankApp => ({
-    appId,
-    appName: appId,
-    bankName: appId,
-    appLogo: '',
-    monthlyInstall,
-  })
-
-  it('autofill apps first in the documented order, the rest by installs', () => {
-    const { autofill, others } = sortBankApps([app('vcb', 5), app('acb'), app('tcb', 9), app('mb')])
-    expect(autofill.map((a) => a.appId)).toEqual(['mb', 'acb'])
-    expect(others.map((a) => a.appId)).toEqual(['tcb', 'vcb'])
-  })
-
-  it('skips an autofill app the store does not list', () => {
-    expect(sortBankApps([app('vcb')]).autofill).toEqual([])
+  it('only the 5 apps that prefill are offered, in order, each with a logo', () => {
+    expect(AUTOFILL_APPS.map((a) => a.appId)).toEqual(['mb', 'icb', 'bidv', 'acb', 'ocb'])
+    expect(AUTOFILL_APPS.every((a) => a.name && a.logo)).toBe(true)
   })
 })
