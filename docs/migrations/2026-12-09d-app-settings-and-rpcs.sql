@@ -1,0 +1,8 @@
+-- 2026-12-09d: app_settings (key/value) + get_app_settings / set_app_setting. Additive, forward-only.
+-- Applied to production via MCP (migration: app_settings_and_rpcs). Table has RLS on and NO policies and no grants:
+-- reachable only through the RPCs. get_app_settings: SECURITY DEFINER, anon+authenticated (read-only jsonb).
+-- set_app_setting: SECURITY DEFINER, admin check, whitelist of keys (app_timezone), timezone must exist in
+-- pg_timezone_names. Seed: app_timezone = 'Asia/Ho_Chi_Minh'.
+-- Verified in a rolled-back transaction: non-admin denied, bad tz rejected, unknown key rejected, change applied.
+-- ROLLBACK: DROP FUNCTION get_app_settings(), set_app_setting(text,text); DROP TABLE app_settings;
+-- Full bodies: docs/sql-export/06_functions.sql.

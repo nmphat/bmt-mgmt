@@ -14,6 +14,7 @@ import {
 import { DEFAULT_BANK_CONFIG, type BankConfig, type ShuttleType } from '@/types'
 import { useBankConfigStore } from '@/stores/bankConfig'
 import ShuttleCatalog from '@/components/settings/ShuttleCatalog.vue'
+import TimezoneSetting from '@/components/settings/TimezoneSetting.vue'
 import { formatCurrency } from '@/utils/formatters'
 import { useLangStore } from '@/stores/lang'
 import { useToast } from 'vue-toastification'
@@ -286,5 +287,6 @@ async function handleDeleteBank(config: BankConfig) {
     </section>
 
     <ShuttleCatalog />
+    <TimezoneSetting />
   </PageContainer>
 </template>

@@ -330,8 +330,13 @@ describe('SettingsView (I/O matrix)', () => {
     const page = w.get('[data-ds="Page Header"]')
     expect(page.attributes('data-ds-layout')).toBe('Icon Title')
     expect(page.get('h1').text()).toBe(t('settings.title'))
-    const headers = w.findAll('[data-ds="Section Header"]')
-    expect(headers.map((x) => x.attributes('data-ds-style'))).toEqual(['Caps', 'Plain Title'])
+    const allHeaders = w.findAll('[data-ds="Section Header"]')
+    expect(allHeaders.map((x) => x.attributes('data-ds-style'))).toEqual([
+      'Caps',
+      'Plain Title',
+      'Plain Title', // timezone setting: no action button
+    ])
+    const headers = allHeaders.slice(0, 2)
     for (const header of headers) {
       const action = header.get('[data-ds="Button"]')
       expect(action.attributes('data-ds-style')).toBe('Ghost')

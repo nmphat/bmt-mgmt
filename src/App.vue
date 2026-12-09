@@ -2,15 +2,18 @@
 import { onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useAppSettingsStore } from '@/stores/appSettings'
 import AppHeader from '@/components/AppHeader.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import BottomNav from '@/components/BottomNav.vue'
 
 const authStore = useAuthStore()
+const appSettings = useAppSettingsStore()
 const route = useRoute()
 const router = useRouter()
 
 onMounted(async () => {
+  void appSettings.load()
   await authStore.initialize()
 })
 
@@ -37,7 +40,8 @@ watch(
       - Toasts: above non-modal fixed bars, offset on mobile so they do not cover nav/group CTAs.
     -->
     <main class="app-main-safe">
-      <router-view />
+      <!-- keyed by timezone so every formatted time re-renders when the admin changes it -->
+      <router-view :key="appSettings.timezone" />
     </main>
 
     <BottomNav />

@@ -55,6 +55,11 @@ export const messages = {
       admin_settings: 'Cấu hình Admin',
     },
     settings: {
+      timezoneTitle: 'Múi giờ',
+      timezoneLabel: 'Múi giờ của ứng dụng',
+      timezoneHint: 'Mọi thời gian trong ứng dụng hiển thị theo múi giờ này. Hiện tại:',
+      timezoneSaved: 'Đã lưu múi giờ',
+      timezoneError: 'Không lưu được múi giờ',
       title: 'Cấu hình Admin',
       subtitle: 'Quản lý tài khoản ngân hàng đang dùng để tạo mã QR thanh toán.',
       paymentTitle: 'Bank Config',
@@ -468,6 +473,11 @@ export const messages = {
       admin_settings: 'Admin Settings',
     },
     settings: {
+      timezoneTitle: 'Timezone',
+      timezoneLabel: 'App timezone',
+      timezoneHint: 'Every time in the app is shown in this zone. Now:',
+      timezoneSaved: 'Timezone saved',
+      timezoneError: 'Could not save the timezone',
       title: 'Admin Settings',
       subtitle: 'Manage the bank account used to generate payment QR codes.',
       paymentTitle: 'Bank Config',
