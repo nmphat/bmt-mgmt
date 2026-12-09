@@ -190,7 +190,10 @@ const handlePayGroup = () => {
           </div>
         </div>
 
-        <div class="grid grid-cols-3 gap-2 border-t border-line-divider px-4 py-3">
+        <div
+          class="grid gap-2 border-t border-line-divider px-4 py-3"
+          :class="isAdmin ? 'grid-cols-3' : 'grid-cols-2'"
+        >
           <Button
             as="RouterLink"
             :to="`/member/${member.member_id}`"

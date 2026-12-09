@@ -22,6 +22,7 @@ vi.mock('@/lib/supabase', () => ({
       h.calls.push({ fn, args })
       if (fn === 'list_member_debts') return Promise.resolve(h.debts)
       if (fn === 'list_unpaid_snapshots') return Promise.resolve(h.unpaid)
+      if (fn === 'list_bank_configs') return Promise.resolve({ data: [], error: null }) // prefetch, not under test
       return h.rpc(fn, args)
     },
   },
@@ -147,5 +148,46 @@ describe('HomePage (I/O matrix)', () => {
     await flushPromises()
     expect(h.toast.info).toHaveBeenCalledWith(t('debt.noDebt'))
     expect(h.rpc).not.toHaveBeenCalled()
+  })
+
+  it('warms the bank account once the debt list is loaded', async () => {
+    await mountHome()
+    expect(h.calls.some((c) => c.fn === 'list_bank_configs')).toBe(true)
+  })
+
+  it('tap on QR: the sheet opens at once (loading) and fills in when the payment is ready', async () => {
+    const { w } = await mountHome()
+    let resolveUnpaid!: (v: any) => void
+    h.unpaid = new Promise((r) => (resolveUnpaid = r)) as any
+    h.rpc.mockResolvedValue({ data: { group_code: 'G1', total_amount: 54000 }, error: null })
+    w.getComponent(HomeDebtTable).vm.$emit('pay-single', 'm1')
+    await flushPromises()
+    const modal = () => w.findComponent({ name: 'PaymentQRModal' })
+    expect(modal().exists()).toBe(true)
+    // The stub only mirrors attributes: `loading` is set and no group-data is passed yet.
+    expect(modal().attributes('loading')).toBe('true')
+    expect(modal().attributes('group-data')).toBeUndefined()
+
+    resolveUnpaid({
+      data: [{ snapshot_id: 's1', member_id: 'm1', member_name: 'an', remaining_amount: 54000 }],
+      error: null,
+    })
+    await flushPromises()
+    expect(modal().attributes('loading')).toBe('false')
+    expect(modal().attributes('group-data')).toBeDefined()
+  })
+
+  it('the early sheet closes again when there is nothing to pay or the RPC fails', async () => {
+    const { w } = await mountHome()
+    h.unpaid = { data: [], error: null }
+    w.getComponent(HomeDebtTable).vm.$emit('pay-single', 'm1')
+    await flushPromises()
+    expect(w.findComponent({ name: 'PaymentQRModal' }).exists()).toBe(false)
+
+    h.unpaid = { data: null, error: { message: 'boom' } }
+    w.getComponent(HomeDebtTable).vm.$emit('pay-single', 'm1')
+    await flushPromises()
+    expect(w.findComponent({ name: 'PaymentQRModal' }).exists()).toBe(false)
+    expect(h.toast.error).toHaveBeenCalled()
   })
 })

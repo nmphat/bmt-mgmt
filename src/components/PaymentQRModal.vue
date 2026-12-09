@@ -19,6 +19,8 @@ import ModalHeader from '@/components/ui/ModalHeader.vue'
 import ModalFooter from '@/components/ui/ModalFooter.vue'
 import Button from '@/components/ui/Button.vue'
 import Alert from '@/components/ui/Alert.vue'
+import Skeleton from '@/components/ui/Skeleton.vue'
+import SkeletonRegion from '@/components/skeletons/SkeletonRegion.vue'
 
 const langStore = useLangStore()
 const bankConfigStore = useBankConfigStore()
@@ -31,6 +33,7 @@ const props = defineProps<{
   memberName: string
   groupData?: GroupPaymentData | null
   isPaid?: boolean
+  loading?: boolean // the sheet is open but the payment is still being created
 }>()
 
 const emit = defineEmits<{
@@ -332,17 +335,30 @@ onUnmounted(() => {
             :title="
               isPaid || isPaymentComplete
                 ? t('payment.paymentSuccess')
-                : props.groupData
-                  ? t('payment.groupPaymentFor', { count: groupMemberCount })
-                  : t('payment.paymentFor', { name: memberName })
+                : loading && !props.groupData && !snapshot
+                  ? t('common.loading')
+                  : props.groupData
+                    ? t('payment.groupPaymentFor', { count: groupMemberCount })
+                    : t('payment.paymentFor', { name: memberName })
             "
             :close-label="t('common.cancel')"
             @close="handleClose"
           />
         </template>
 
+        <SkeletonRegion v-if="loading && !snapshot && !groupData" class="flex flex-col gap-4 py-5">
+          <div class="flex items-center gap-4">
+            <Skeleton shape="Block" class="size-40 shrink-0" />
+            <div class="flex flex-1 flex-col gap-3">
+              <Skeleton shape="Block" class="h-16" />
+              <Skeleton shape="Block" class="h-10" />
+            </div>
+          </div>
+          <Skeleton shape="Block" class="h-40" />
+        </SkeletonRegion>
+
         <div
-          v-if="snapshot || groupData"
+          v-else-if="snapshot || groupData"
           data-ds="Payment QR Body"
           :data-ds-state="isPaid || isPaymentComplete ? 'Paid' : 'Pending'"
           class="flex flex-col items-center gap-5 bg-surface-card py-5"

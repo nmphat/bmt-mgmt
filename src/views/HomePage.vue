@@ -8,9 +8,11 @@ import HomeDebtTable from '@/components/HomeDebtTable.vue'
 import { useToast } from 'vue-toastification'
 // The payment modals (QR, bank config, copy/check icons) are only needed after a tap on "pay": keep them
 // out of the chunk the debt list waits for.
-const PaymentQRModal = defineAsyncComponent(() => import('@/components/PaymentQRModal.vue'))
+const loadPaymentQRModal = () => import('@/components/PaymentQRModal.vue')
+const PaymentQRModal = defineAsyncComponent(loadPaymentQRModal)
 const CashPaymentModal = defineAsyncComponent(() => import('@/components/CashPaymentModal.vue'))
 import { useAuthStore } from '@/stores/auth'
+import { useBankConfigStore } from '@/stores/bankConfig'
 import PageContainer from '@/components/ui/PageContainer.vue'
 import Alert from '@/components/ui/Alert.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
@@ -21,12 +23,14 @@ const route = useRoute()
 const forbidden = computed(() => route.query.reason === 'forbidden')
 const toast = useToast()
 const authStore = useAuthStore()
+const bankConfigStore = useBankConfigStore()
 
 const members = ref<MemberDebtSummary[]>([])
 const loading = ref(true)
 const errorMessage = ref('')
 const searchQuery = ref('')
 const showPaymentModal = ref(false)
+const paymentLoading = ref(false) // the modal is already open while the payment is being created
 const selectedGroupPayment = ref<GroupPaymentData | null>(null)
 const debtTableKey = ref(0)
 const groupPaymentCompleted = ref(false)
@@ -93,6 +97,11 @@ async function handleGroupPay(memberIds: string[]) {
 }
 
 async function createPaymentForMembers(memberIds: string[]) {
+  // Open the sheet at once with a placeholder: the two RPCs below take a moment, the tap must answer now.
+  selectedGroupPayment.value = null
+  groupPaymentCompleted.value = false
+  paymentLoading.value = true
+  showPaymentModal.value = true
   try {
     // 1. Unpaid snapshots of these members (one RPC; guests can pay too)
     const { data, error } = await supabase.rpc('list_unpaid_snapshots', {
@@ -102,6 +111,7 @@ async function createPaymentForMembers(memberIds: string[]) {
     if (error) throw error
 
     if (!data || data.length === 0) {
+      showPaymentModal.value = false
       toast.info(t.value('debt.noDebt'))
       return
     }
@@ -141,11 +151,12 @@ async function createPaymentForMembers(memberIds: string[]) {
     }
 
     selectedGroupPayment.value = groupData
-    groupPaymentCompleted.value = false
-    showPaymentModal.value = true
   } catch (error: any) {
     console.error('Error creating payment:', error)
+    showPaymentModal.value = false
     toast.error(error.message || t.value('debt.errorState'))
+  } finally {
+    paymentLoading.value = false
   }
 }
 
@@ -197,7 +208,12 @@ async function handleCashSuccess() {
   debtTableKey.value += 1
 }
 
-onMounted(fetchDebts)
+// Once the debt list is on screen, warm what the QR sheet needs (its code and the bank account) so a tap does not wait for them.
+onMounted(async () => {
+  await fetchDebts()
+  void loadPaymentQRModal().catch(() => {})
+  void bankConfigStore.fetchConfigs().catch(() => {})
+})
 </script>
 
 <template>
@@ -227,6 +243,7 @@ onMounted(fetchDebts)
       :show="showPaymentModal"
       :snapshot="null"
       :group-data="selectedGroupPayment"
+      :loading="paymentLoading"
       member-name=""
       @close="handlePaymentModalClose"
       @payment-complete="handlePaymentComplete"
