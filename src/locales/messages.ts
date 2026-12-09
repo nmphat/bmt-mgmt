@@ -240,6 +240,11 @@ export const messages = {
       courtTimeError: 'Giờ sân phải nằm trong thời gian buổi tập',
       courtEndTimeError: 'Giờ kết thúc sân phải sau giờ bắt đầu sân',
       courtAdded: 'Đã thêm {name} ({start} - {end})',
+      quickTimes: 'Khung giờ nhanh',
+      summaryWhen: 'Thời gian',
+      summarySlots: 'Số khung',
+      summarySlotsValue: '{slots} khung 30 phút · {courts} sân',
+      summaryCourtTotal: 'Tạm tính tiền sân',
     },
     payment: {
       qrTitle: 'Thanh toán QR',
@@ -658,6 +663,11 @@ export const messages = {
       courtTimeError: 'Court times must be within the session duration',
       courtEndTimeError: 'Court end time must be after court start time',
       courtAdded: 'Added {name} ({start} - {end})',
+      quickTimes: 'Quick time slots',
+      summaryWhen: 'When',
+      summarySlots: 'Slots',
+      summarySlotsValue: '{slots} × 30-min slots · {courts} courts',
+      summaryCourtTotal: 'Court cost estimate',
     },
     payment: {
       qrTitle: 'QR Payment',

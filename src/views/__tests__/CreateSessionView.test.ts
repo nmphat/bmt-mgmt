@@ -67,6 +67,60 @@ describe('CreateSessionView (I/O matrix: Create submit)', () => {
     expect(bookings[0].price_per_hour).toBe(90000)
   })
 
+  it('defaults to the most recent Sunday (Vietnam calendar) at 16:00-18:00', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date('2026-12-09T05:00:00Z')) // Wednesday in Vietnam
+      const w = await mountCreate()
+      expect((w.get('#date').element as HTMLInputElement).value).toBe('2026-12-06')
+      expect((w.get('#startTime').element as HTMLInputElement).value).toBe('16:00')
+      expect((w.get('#endTime').element as HTMLInputElement).value).toBe('18:00')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('on a Sunday, the default date is today', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date('2026-12-06T02:00:00Z'))
+      const w = await mountCreate()
+      expect((w.get('#date').element as HTMLInputElement).value).toBe('2026-12-06')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a quick-time chip fills both times and shows as pressed', async () => {
+    const w = await mountCreate()
+    await w.get('[data-testid="preset-19:00"]').trigger('click')
+    expect((w.get('#startTime').element as HTMLInputElement).value).toBe('19:00')
+    expect((w.get('#endTime').element as HTMLInputElement).value).toBe('21:00')
+    expect(w.get('[data-testid="preset-19:00"]').attributes('aria-pressed')).toBe('true')
+    expect(w.get('[data-testid="preset-16:00"]').attributes('aria-pressed')).toBe('false')
+  })
+
+  it('the summary shows slots, courts and the court-cost estimate (courts + fee)', async () => {
+    const w = await mountCreate()
+    await w.get('#defaultCourtPrice').setValue('100000')
+    await w.get('#courtFee').setValue('20000')
+    expect(w.get('[data-testid="summary-when"]').text()).toContain('16:00–18:00')
+    expect(w.get('[data-testid="summary-slots"]').text()).toContain('4')
+    // 2h x 100,000 + 20,000 fee
+    expect(w.get('[data-testid="summary-total"]').text().replace(/\s/g, ' ')).toContain('220.000')
+  })
+
+  it('blockers are listed next to the disabled button, not just implied', async () => {
+    const w = await mountCreate()
+    await setValid(w, true)
+    expect(w.find('[data-testid="summary-blockers"]').exists()).toBe(false)
+    await w.get('#endTime').setValue('15:00')
+    await setValid(w, false)
+    const box = w.get('[data-testid="summary-blockers"]')
+    expect(box.findAll('li')).toHaveLength(2)
+    expect(submit(w).attributes('disabled')).toBeDefined()
+  })
+
   it('disabled while loading', async () => {
     rpc.mockReturnValue(new Promise(() => {}) as any)
     const w = await mountCreate()

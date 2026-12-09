@@ -6,9 +6,14 @@ import { useAuthStore } from '@/stores/auth'
 import { useLangStore } from '@/stores/lang'
 import { useToast } from 'vue-toastification'
 import { ChevronLeft } from 'lucide-vue-next'
-import { lastSundayYmd, zonedTimeToIso } from '@/utils/datetime'
+import { vi, enUS } from 'date-fns/locale'
+import { courtTotal } from '@/utils/courtCost'
+import { formatCurrency } from '@/utils/formatters'
+import { formatTz, lastSundayYmd, zonedTimeToIso } from '@/utils/datetime'
 import CourtBookingEditor from '@/components/session/CourtBookingEditor.vue'
+import Alert from '@/components/ui/Alert.vue'
 import Button from '@/components/ui/Button.vue'
+import FilterChip from '@/components/ui/FilterChip.vue'
 import FieldMessage from '@/components/ui/FieldMessage.vue'
 import FormField from '@/components/ui/FormField.vue'
 import Input from '@/components/ui/Input.vue'
@@ -85,6 +90,37 @@ const startDateTime = computed(() => zonedTimeToIso(form.value.date, form.value.
 const endDateTime = computed(() => zonedTimeToIso(form.value.date, form.value.endTime))
 
 const sessionTimeInvalid = computed(() => startDateTime.value >= endDateTime.value)
+
+// Usual playing slots; one tap fills both times. Court slots that still match the old window follow (see the watch above).
+const TIME_PRESETS = [
+  { start: '16:00', end: '18:00' },
+  { start: '17:00', end: '19:00' },
+  { start: '18:00', end: '20:00' },
+  { start: '19:00', end: '21:00' },
+]
+function applyPreset(p: { start: string; end: string }) {
+  form.value.startTime = p.start
+  form.value.endTime = p.end
+}
+const isPresetSelected = (p: { start: string; end: string }) =>
+  form.value.startTime === p.start && form.value.endTime === p.end
+
+// Live summary: what will be created, and why the button is disabled when it is.
+const summaryDate = computed(() =>
+  form.value.date
+    ? formatTz(zonedTimeToIso(form.value.date, '12:00'), 'EEEE, dd/MM/yyyy', {
+        locale: langStore.currentLang === 'vi' ? vi : enUS,
+      })
+    : '',
+)
+const summaryCourtTotal = computed(() => courtTotal(bookings.value))
+const courtCount = computed(() => new Set(bookings.value.map((b) => b.court_name)).size)
+const blockers = computed(() => {
+  const list: string[] = []
+  if (sessionTimeInvalid.value) list.push(t.value('createSession.endTimeError'))
+  if (!bookingsValid.value) list.push(t.value('createSession.courtEndTimeError'))
+  return list
+})
 
 async function createSession() {
   if (!authStore.user) return
@@ -171,6 +207,22 @@ async function createSession() {
           <Input v-model="form.date" v-bind="controlProps" size="Default" type="date" required />
         </FormField>
 
+        <div
+          class="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
+          role="group"
+          :aria-label="t('createSession.quickTimes')"
+        >
+          <FilterChip
+            v-for="p in TIME_PRESETS"
+            :key="p.start"
+            :selected="isPresetSelected(p)"
+            :data-testid="`preset-${p.start}`"
+            @click="applyPreset(p)"
+          >
+            {{ p.start }}–{{ p.end }}
+          </FilterChip>
+        </div>
+
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <FormField
             control-id="startTime"
@@ -246,7 +298,38 @@ async function createSession() {
           @update:valid="bookingsValid = $event"
         />
 
-        <div class="pt-4">
+        <!-- Summary + submit stay above the bottom nav on mobile, within thumb reach -->
+        <div
+          data-testid="create-summary"
+          class="sticky bottom-[calc(var(--bottom-nav-h)+env(safe-area-inset-bottom))] z-30 -mx-4 space-y-3 rounded-t-xl border-t border-line-divider bg-surface-card/95 px-4 pt-3 pb-3 shadow-[0_-8px_20px_rgba(15,23,42,0.08)] backdrop-blur sm:-mx-6 sm:px-6 md:bottom-0"
+        >
+          <dl class="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+            <dt class="text-fg-muted">{{ t('createSession.summaryWhen') }}</dt>
+            <dd
+              class="text-right font-bold tabular-nums text-fg-primary"
+              data-testid="summary-when"
+            >
+              {{ summaryDate }} · {{ form.startTime }}–{{ form.endTime }}
+            </dd>
+            <dt class="text-fg-muted">{{ t('createSession.summarySlots') }}</dt>
+            <dd class="text-right tabular-nums text-fg-primary" data-testid="summary-slots">
+              {{
+                t('createSession.summarySlotsValue', { slots: intervalPreview, courts: courtCount })
+              }}
+            </dd>
+            <dt class="text-fg-muted">{{ t('createSession.summaryCourtTotal') }}</dt>
+            <dd
+              class="text-right font-bold tabular-nums text-fg-primary"
+              data-testid="summary-total"
+            >
+              {{ formatCurrency(summaryCourtTotal + (Number(form.courtFee) || 0)) }}
+            </dd>
+          </dl>
+          <Alert v-if="blockers.length" tone="Danger" size="Small" data-testid="summary-blockers">
+            <ul class="list-inside list-disc">
+              <li v-for="b in blockers" :key="b">{{ b }}</li>
+            </ul>
+          </Alert>
           <Button
             type="submit"
             size="Large"
