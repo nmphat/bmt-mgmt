@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useRoute } from 'vue-router'
-import { ref, onMounted, computed, nextTick, defineAsyncComponent } from 'vue'
+import { ref, onMounted, onUnmounted, computed, nextTick, defineAsyncComponent } from 'vue'
 import { supabase } from '@/lib/supabase'
 import type { MemberDebtSummary, GroupPaymentData } from '@/types'
 import { useLangStore } from '@/stores/lang'
@@ -13,6 +13,8 @@ const PaymentQRModal = defineAsyncComponent(loadPaymentQRModal)
 const CashPaymentModal = defineAsyncComponent(() => import('@/components/CashPaymentModal.vue'))
 import { useAuthStore } from '@/stores/auth'
 import { useBankConfigStore } from '@/stores/bankConfig'
+import { usePaymentPrefetch } from '@/composables/usePaymentPrefetch'
+import { vietQrImageUrl } from '@/utils/vietqr'
 import PageContainer from '@/components/ui/PageContainer.vue'
 import Alert from '@/components/ui/Alert.vue'
 import PageHeader from '@/components/ui/PageHeader.vue'
@@ -144,6 +146,21 @@ async function createGroupPayment(memberIds: string[]): Promise<GroupPaymentData
   }
 }
 
+// Ahead of the tap, but only where the user is heading (finger down or pointer over the QR button, or a group being
+// picked): that payment is created and its QR image loaded into the browser cache, so the sheet only has to show them.
+// Nothing is created for members nobody aims at: every payment is a row in group_payment_requests.
+// The same URL the sheet draws is used, hence a cache hit.
+const preloadedQr = new Set<string>()
+function preloadQr(data: GroupPaymentData) {
+  const bank = bankConfigStore.activeBank
+  if (!bank) return
+  const url = vietQrImageUrl(bank, data.total_amount, data.group_code)
+  if (preloadedQr.has(url)) return
+  preloadedQr.add(url)
+  new Image().src = url
+}
+const payments = usePaymentPrefetch(createGroupPayment, preloadQr)
+
 async function createPaymentForMembers(memberIds: string[]) {
   // Open the sheet at once with a placeholder: the RPC below takes a moment, the tap must answer now.
   selectedGroupPayment.value = null
@@ -151,7 +168,7 @@ async function createPaymentForMembers(memberIds: string[]) {
   paymentLoading.value = true
   showPaymentModal.value = true
   try {
-    const groupData = await createGroupPayment(memberIds)
+    const groupData = await payments.get(memberIds)
     if (!groupData) {
       showPaymentModal.value = false
       toast.info(t.value('debt.noDebt'))
@@ -170,7 +187,21 @@ async function createPaymentForMembers(memberIds: string[]) {
   }
 }
 
+function handlePayIntent(memberId: string) {
+  void payments.warm([[memberId]])
+}
+
+// A group being picked: wait until the picking pauses, so each tick of a checkbox does not create a payment.
+let selectionTimer: ReturnType<typeof setTimeout> | undefined
+function handleSelectionChange(memberIds: string[]) {
+  clearTimeout(selectionTimer)
+  if (memberIds.length < 2) return
+  selectionTimer = setTimeout(() => void payments.warm([memberIds]), 500)
+}
+onUnmounted(() => clearTimeout(selectionTimer))
+
 function handlePaymentComplete() {
+  payments.clear() // amounts moved: never show a cached one after money arrived
   // Refresh debt data after payment completes, but keep the sheet open so the
   // success state remains visible until the user explicitly closes it.
   currentPage.value = 1
@@ -245,6 +276,8 @@ onMounted(async () => {
       @pay-single="handleSinglePay"
       @pay-group="handleGroupPay"
       @pay-cash="handleCashPay"
+      @selection-change="handleSelectionChange"
+      @pay-intent="handlePayIntent"
       @load-more="loadMore"
     />
 

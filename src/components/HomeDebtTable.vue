@@ -30,6 +30,8 @@ const emit = defineEmits<{
   (e: 'pay-group', memberIds: string[]): void
   (e: 'pay-cash', memberId: string): void
   (e: 'load-more'): void
+  (e: 'selection-change', memberIds: string[]): void
+  (e: 'pay-intent', memberId: string): void // pointer down / over a QR button: the page can get ready
   (e: 'update:search', value: string): void
 }>()
 
@@ -95,6 +97,9 @@ watch(
     if (kept.length !== selectedMemberIds.value.length) selectedMemberIds.value = kept
   },
 )
+
+// The page warms the payment for the chosen set while the user is still picking.
+watch(selectedMemberIds, (ids) => emit('selection-change', [...ids]))
 
 const handlePayGroup = () => {
   emit(
@@ -208,6 +213,7 @@ const handlePayGroup = () => {
             variant="Primary"
             :leading-icon="QrCode"
             class="whitespace-nowrap"
+            @pointerdown="emit('pay-intent', member.member_id)"
             @click="emit('pay-single', member.member_id)"
           >
             <span>{{ t('debt.createPaymentQR') }}</span>
@@ -298,6 +304,8 @@ const handlePayGroup = () => {
                   size="Small"
                   variant="Outline Brand"
                   :leading-icon="QrCode"
+                  @pointerenter="emit('pay-intent', member.member_id)"
+                  @pointerdown="emit('pay-intent', member.member_id)"
                   @click="emit('pay-single', member.member_id)"
                 >
                   {{ t('payment.qrPay') }}

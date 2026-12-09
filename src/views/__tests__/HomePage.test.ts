@@ -194,6 +194,65 @@ describe('HomePage (I/O matrix)', () => {
     expect(h.calls.some((c) => c.fn === 'list_unpaid_snapshots')).toBe(false)
   })
 
+  it('creates nothing ahead of time for members nobody aims at', async () => {
+    h.debts = {
+      data: [
+        {
+          member_id: 'm1',
+          display_name: 'An',
+          total_debt: 54000,
+          unpaid_session_count: 1,
+          total_count: 1,
+        },
+      ],
+      error: null,
+    }
+    await mountHome()
+    await flushPromises()
+    expect(h.calls.some((c) => c.fn === 'create_group_payment_for_members')).toBe(false)
+  })
+
+  it('pay-intent warms that member only, and the tap reuses it (no second RPC)', async () => {
+    h.combined = {
+      data: { group_code: 'G1', total_amount: 54000, snapshot_ids: ['s1'], members: [] },
+      error: null,
+    }
+    const { w } = await mountHome()
+    const table = w.getComponent(HomeDebtTable)
+    table.vm.$emit('pay-intent', 'm1')
+    table.vm.$emit('pay-intent', 'm1') // pointerenter + pointerdown: still one request
+    await flushPromises()
+    expect(h.calls.filter((c) => c.fn === 'create_group_payment_for_members')).toHaveLength(1)
+
+    h.calls = []
+    table.vm.$emit('pay-single', 'm1')
+    await flushPromises()
+    expect(h.calls.filter((c) => c.fn === 'create_group_payment_for_members')).toHaveLength(0)
+    expect(w.findComponent({ name: 'PaymentQRModal' }).attributes('group-data')).toBeDefined()
+  })
+
+  it('a group being picked is warmed once the picking pauses, not on every tick', async () => {
+    vi.useFakeTimers()
+    try {
+      const { w } = await mountHome()
+      h.calls = []
+      h.combined = {
+        data: { group_code: 'G2', total_amount: 90000, snapshot_ids: ['s1', 's2'], members: [] },
+        error: null,
+      }
+      const table = w.getComponent(HomeDebtTable)
+      table.vm.$emit('selection-change', ['m1'])
+      table.vm.$emit('selection-change', ['m1', 'm2'])
+      table.vm.$emit('selection-change', ['m1', 'm2', 'm3'])
+      await vi.advanceTimersByTimeAsync(499)
+      expect(h.calls).toHaveLength(0)
+      await vi.advanceTimersByTimeAsync(2)
+      expect(h.calls.map((c) => c.args.p_member_ids)).toEqual([['m1', 'm2', 'm3']])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('warms the bank account once the debt list is loaded', async () => {
     await mountHome()
     expect(h.calls.some((c) => c.fn === 'list_bank_configs')).toBe(true)
@@ -229,7 +288,7 @@ describe('HomePage (I/O matrix)', () => {
     expect(w.findComponent({ name: 'PaymentQRModal' }).exists()).toBe(false)
 
     h.unpaid = { data: null, error: { message: 'boom' } }
-    w.getComponent(HomeDebtTable).vm.$emit('pay-single', 'm1')
+    w.getComponent(HomeDebtTable).vm.$emit('pay-single', 'm2') // m1 is cached as "nothing owed"
     await flushPromises()
     expect(w.findComponent({ name: 'PaymentQRModal' }).exists()).toBe(false)
     expect(h.toast.error).toHaveBeenCalled()

@@ -2339,6 +2339,10 @@ DECLARE
     v_members JSONB;
     v_payment JSONB;
 BEGIN
+    -- Housekeeping: codes are only used for a day, so rows that expired over a week ago are dropped here.
+    -- Keeps the table small without a cron job (it grows by one row per set of members per day at most).
+    DELETE FROM public.group_payment_requests WHERE expires_at < now() - interval '7 days';
+
     SELECT array_agg(snapshot_id ORDER BY start_time, snapshot_id)
     INTO v_ids
     FROM public.list_unpaid_snapshots(p_member_ids);
