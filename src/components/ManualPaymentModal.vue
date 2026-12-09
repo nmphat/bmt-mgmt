@@ -24,6 +24,10 @@ const emit = defineEmits(['close', 'success'])
 const langStore = useLangStore()
 const toast = useToast()
 const t = computed(() => langStore.t)
+// The member name is user text: render it as a text node, never through v-html.
+const receivedParts = computed(() =>
+  t.value('payment.amountReceived', { name: '{name}' }).split('{name}'),
+)
 
 const amount = ref(0)
 const note = ref('')
@@ -161,7 +165,10 @@ async function handleConfirm() {
         >
           <template v-if="currentStep === 'entry'">
             <Alert tone="Info" :icon="Info">
-              <div v-html="t('payment.amountReceived', { name: memberName })"></div>
+              <div>
+                {{ receivedParts[0] }}<strong>{{ memberName }}</strong
+                >{{ receivedParts[1] }}
+              </div>
             </Alert>
 
             <div class="flex flex-col gap-1">

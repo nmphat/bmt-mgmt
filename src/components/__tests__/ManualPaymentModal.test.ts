@@ -38,6 +38,13 @@ beforeEach(() => {
 })
 
 describe('ManualPaymentModal (I/O matrix)', () => {
+  it('renders a hostile member name as text, never as HTML', async () => {
+    const w = await open({ memberName: '<img src=x onerror=alert(1)>' })
+    const alert = w.get('[data-ds="Alert"]')
+    expect(alert.find('img').exists()).toBe(false)
+    expect(alert.get('strong').text()).toBe('<img src=x onerror=alert(1)>')
+  })
+
   it('hidden: nothing rendered', () => {
     setActivePinia(createPinia())
     const w = mount(ManualPaymentModal, { props: { show: false, snapshot: null, memberName: '' } })
@@ -50,7 +57,8 @@ describe('ManualPaymentModal (I/O matrix)', () => {
     const alerts = w.findAll('[data-ds="Alert"]')
     expect(alerts).toHaveLength(1)
     expect(alerts[0]!.attributes('data-ds-tone')).toBe('Info')
-    expect(alerts[0]!.html()).toContain(t('payment.amountReceived', { name: 'An' }))
+    expect(norm(alerts[0]!.text())).toContain(t('payment.amountReceived', { name: 'An' }))
+    expect(alerts[0]!.get('strong').text()).toBe('An')
     expect(w.get('[data-ds="Read-only Field"]').text()).toBe('An')
     const panel = w.get('[data-ds="Amount Panel"]')
     expect(panel.attributes('data-ds-tone')).toBe('Warning')

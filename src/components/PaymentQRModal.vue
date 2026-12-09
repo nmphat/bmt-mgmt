@@ -81,6 +81,11 @@ const formatCurrency = (value: number) => {
   }).format(value)
 }
 
+const groupInstructionParts = computed(() =>
+  t
+    .value('payment.groupInstructions', { count: groupMemberCount.value, code: '{code}' })
+    .split('{code}'),
+)
 const groupMemberCount = computed(() => {
   if (!props.groupData) return 0
   // Fallback to members.length if member_count is missing from RPC response
@@ -336,13 +341,9 @@ onUnmounted(() => {
               <p class="text-sm italic text-fg-brand-strong">
                 <template v-if="props.groupData">
                   <span
-                    v-html="
-                      t('payment.groupInstructions', {
-                        count: groupMemberCount,
-                        code: props.groupData.group_code,
-                      })
-                    "
-                  ></span>
+                    >{{ groupInstructionParts[0] }}<strong>{{ props.groupData.group_code }}</strong
+                    >{{ groupInstructionParts[1] }}</span
+                  >
                 </template>
                 <template v-else>
                   {{ t('payment.keepCodeNote') }}
