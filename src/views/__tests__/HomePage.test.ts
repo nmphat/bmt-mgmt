@@ -59,6 +59,7 @@ async function mountHome() {
 
 describe('HomePage (I/O matrix)', () => {
   beforeEach(() => {
+    sessionStorage.clear()
     h.debts = { data: [], error: null }
     h.unpaid = { data: [], error: null }
     h.combined = { data: null, error: { code: 'PGRST202', message: 'not found' } }
@@ -278,6 +279,24 @@ describe('HomePage (I/O matrix)', () => {
     await flushPromises()
     expect(modal().attributes('loading')).toBe('false')
     expect(modal().attributes('group-data')).toBeDefined()
+  })
+
+  it('reopens the sheet after the page was left for a bank app and came back (reload)', async () => {
+    h.combined = {
+      data: { group_code: 'G1', total_amount: 54000, snapshot_ids: ['s1'], members: [] },
+      error: null,
+    }
+    const { w } = await mountHome()
+    w.getComponent(HomeDebtTable).vm.$emit('pay-single', 'm1')
+    await flushPromises()
+    // no unmount: the page was unloaded by the deeplink. A fresh mount is the page coming back.
+    const { w: back } = await mountHome()
+    expect(back.findComponent({ name: 'PaymentQRModal' }).exists()).toBe(true)
+    // closing it forgets it
+    back.findComponent({ name: 'PaymentQRModal' }).vm.$emit('close')
+    await flushPromises()
+    const { w: again } = await mountHome()
+    expect(again.findComponent({ name: 'PaymentQRModal' }).exists()).toBe(false)
   })
 
   it('the early sheet closes again when there is nothing to pay or the RPC fails', async () => {

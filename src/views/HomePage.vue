@@ -161,7 +161,37 @@ function preloadQr(data: GroupPaymentData) {
 }
 const payments = usePaymentPrefetch(createGroupPayment, preloadQr)
 
+// Tapping a bank app leaves the page (full navigation), so coming back reloads it and the open sheet would be lost.
+// The members being paid are kept for the tab so the sheet can reopen; a SPA route change clears them (onUnmounted).
+const PENDING_PAY_KEY = 'pay:pending'
+const PENDING_PAY_TTL_MS = 30 * 60_000
+function rememberPending(memberIds: string[]) {
+  try {
+    sessionStorage.setItem(PENDING_PAY_KEY, JSON.stringify({ ids: memberIds, at: Date.now() }))
+  } catch {}
+}
+function forgetPending() {
+  try {
+    sessionStorage.removeItem(PENDING_PAY_KEY)
+  } catch {}
+}
+function takePending(): string[] | null {
+  try {
+    const raw = sessionStorage.getItem(PENDING_PAY_KEY)
+    if (!raw) return null
+    const { ids, at } = JSON.parse(raw)
+    if (!Array.isArray(ids) || !ids.length || Date.now() - at > PENDING_PAY_TTL_MS) {
+      forgetPending()
+      return null
+    }
+    return ids
+  } catch {
+    return null
+  }
+}
+
 async function createPaymentForMembers(memberIds: string[]) {
+  rememberPending(memberIds)
   // Open the sheet at once with a placeholder: the RPC below takes a moment, the tap must answer now.
   selectedGroupPayment.value = null
   groupPaymentCompleted.value = false
@@ -170,6 +200,7 @@ async function createPaymentForMembers(memberIds: string[]) {
   try {
     const groupData = await payments.get(memberIds)
     if (!groupData) {
+      forgetPending()
       showPaymentModal.value = false
       toast.info(t.value('debt.noDebt'))
       return
@@ -180,6 +211,7 @@ async function createPaymentForMembers(memberIds: string[]) {
     }
   } catch (error: any) {
     console.error('Error creating payment:', error)
+    forgetPending()
     showPaymentModal.value = false
     toast.error(error.message || t.value('debt.errorState'))
   } finally {
@@ -198,7 +230,10 @@ function handleSelectionChange(memberIds: string[]) {
   if (memberIds.length < 2) return
   selectionTimer = setTimeout(() => void payments.warm([memberIds]), 500)
 }
-onUnmounted(() => clearTimeout(selectionTimer))
+onUnmounted(() => {
+  clearTimeout(selectionTimer)
+  forgetPending()
+})
 
 function handlePaymentComplete() {
   payments.clear() // amounts moved: never show a cached one after money arrived
@@ -212,6 +247,7 @@ function handlePaymentComplete() {
 }
 
 async function handlePaymentModalClose() {
+  forgetPending()
   showPaymentModal.value = false
   await nextTick()
 
@@ -251,6 +287,8 @@ async function handleCashSuccess() {
 
 // Once the debt list is on screen, warm what the QR sheet needs (its code and the bank account) so a tap does not wait for them.
 onMounted(async () => {
+  const pending = takePending()
+  if (pending) void createPaymentForMembers(pending)
   await fetchDebts()
   void loadPaymentQRModal().catch(() => {})
   void bankConfigStore.fetchConfigs().catch(() => {})
